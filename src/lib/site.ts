@@ -2,8 +2,8 @@
 export const SITE = {
   name: "Canecas Boyarte",
   short: "BOYARTE",
-  // TODO: número real do WhatsApp do cliente (somente dígitos, com DDI 55)
-  whatsapp: "5500000000000",
+  // TODO: número de teste (Matheus) — trocar pelo WhatsApp real da loja (somente dígitos, com DDI 55)
+  whatsapp: "5511933364401",
   instagram: "https://instagram.com/",
   city: "Brasil",
 };
