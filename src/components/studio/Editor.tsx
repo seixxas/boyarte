@@ -1,0 +1,384 @@
+"use client";
+
+import { motion } from "motion/react";
+import dynamic from "next/dynamic";
+import { useRef, useState } from "react";
+import {
+  layerLabel,
+  MUG_COLORS,
+  MUG_TYPES,
+  newImage,
+  TEMPLATES,
+  uid,
+  type Design,
+  type Layer,
+  type MugConfig,
+} from "@/lib/editor/model";
+import { ensureFonts, getImage, loadImageFile, renderDesign, type Boxes } from "@/lib/editor/render";
+import { useHistory } from "@/lib/editor/useHistory";
+import { canvasToBlob, dpiQuality, effectiveDpi, PREVIEW_PX, PRINT_CM, PRINT_PX, SAFE_CM, withDpi } from "@/lib/print";
+import { COLORS } from "@/lib/site";
+import { patchLayer, printedWidthCm, reorderLayer, type EditorApi } from "./api";
+import { AdvancedPanel, SimplePanel } from "./Panels";
+import PrintCanvas from "./PrintCanvas";
+import SendModal from "./SendModal";
+
+const StudioScene = dynamic(() => import("../three/StudioScene"), {
+  ssr: false,
+  loading: () => <div className="scene scene--loading" />,
+});
+
+type Mode = "simples" | "avancado";
+type Order = { name: string; qty: number; notes: string };
+
+const newCode = () => `BOY-${Date.now().toString(36).slice(-4).toUpperCase()}`;
+
+export default function Editor() {
+  const h = useHistory<Design>(() => TEMPLATES[0].make());
+  const design = h.state;
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [mode, setMode] = useState<Mode>("simples");
+  const [mug, setMug] = useState<MugConfig>({ type: "colorida", color: COLORS.pink });
+  const [order, setOrder] = useState<Order>({ name: "", qty: 1, notes: "" });
+  const [art, setArt] = useState<{ canvas: HTMLCanvasElement | null; version: number; boxes: Boxes }>({ canvas: null, version: 0, boxes: new Map() });
+  const [guides, setGuides] = useState(true);
+  const [zoom, setZoom] = useState(1);
+  const [sending, setSending] = useState<string | null>(null);
+  const [uploadError, setUploadError] = useState(false);
+  const gl = useRef<HTMLCanvasElement | null>(null);
+
+  const selected = design.layers.find((l) => l.id === selectedId) ?? null;
+  const select = (id: string | null) => setSelectedId(id);
+
+  const api: EditorApi = {
+    design,
+    selected,
+    select,
+    updateLayer: (id, patch, key) => h.set((d) => patchLayer(d, id, patch), key),
+    updateBg: (patch, key) => h.set((d) => ({ ...d, background: { ...d.background, ...patch } }), key),
+    add: (l) => {
+      h.set((d) => ({ ...d, layers: [...d.layers, l] }));
+      select(l.id);
+    },
+    remove: (id) => {
+      h.set((d) => ({ ...d, layers: d.layers.filter((l) => l.id !== id) }));
+      if (selectedId === id) select(null);
+    },
+    duplicate: (id) => {
+      const src = design.layers.find((l) => l.id === id);
+      if (!src) return;
+      const copy = { ...src, id: uid(), x: Math.min(src.x + 0.04, 0.98), y: Math.min(src.y + 0.06, 0.98), slot: undefined } as Layer;
+      h.set((d) => {
+        const i = d.layers.findIndex((l) => l.id === id);
+        const layers = [...d.layers];
+        layers.splice(i + 1, 0, copy);
+        return { ...d, layers };
+      });
+      select(copy.id);
+    },
+    reorder: (id, to) => h.set((d) => reorderLayer(d, id, to)),
+    setDesign: (d) => h.set(d),
+    upload: async (file, id) => {
+      try {
+        setUploadError(false);
+        const info = await loadImageFile(file);
+        if (id) {
+          h.set((d) => patchLayer(d, id, { ...info, zoom: 1, panX: 0, panY: 0 }));
+          select(id);
+        } else {
+          const l = newImage({ ...info, w: 0.8, shape: "arredondada", border: 0 });
+          h.set((d) => ({ ...d, layers: [...d.layers, l] }));
+          select(l.id);
+        }
+      } catch {
+        setUploadError(true);
+      }
+    },
+  };
+
+  const editText = (id: string) => {
+    select(id);
+    requestAnimationFrame(() => document.getElementById(`txt-${id}`)?.focus());
+  };
+
+  const onKey = (e: React.KeyboardEvent) => {
+    const mod = e.ctrlKey || e.metaKey;
+    const k = e.key.toLowerCase();
+    if (mod && k === "z") {
+      e.preventDefault();
+      if (e.shiftKey) h.redo();
+      else h.undo();
+      return;
+    }
+    if (mod && k === "y") {
+      e.preventDefault();
+      h.redo();
+      return;
+    }
+    if (!selected) return;
+    if (mod && k === "d") {
+      e.preventDefault();
+      api.duplicate(selected.id);
+    } else if (k === "delete" || k === "backspace") {
+      e.preventDefault();
+      api.remove(selected.id);
+    } else if (k === "escape") select(null);
+    else if (k.startsWith("arrow") && !selected.locked) {
+      e.preventDefault();
+      const step = e.shiftKey ? 0.02 : 0.004;
+      const dx = k === "arrowleft" ? -step : k === "arrowright" ? step : 0;
+      const dy = k === "arrowup" ? -step * 2.8 : k === "arrowdown" ? step * 2.8 : 0;
+      api.updateLayer(selected.id, { x: selected.x + dx, y: selected.y + dy }, `nudge-${selected.id}`);
+    }
+  };
+
+  /* ---------- arquivos que vão pro WhatsApp ---------- */
+
+  const makeArt = async () => {
+    const c = document.createElement("canvas");
+    c.width = PRINT_PX.w;
+    c.height = PRINT_PX.h;
+    await ensureFonts(design.layers);
+    await Promise.all(
+      design.layers.map((l) =>
+        l.type === "image" && l.src && !getImage(l.src)
+          ? new Promise<void>((r) => {
+              setTimeout(r, 8000);
+              if (getImage(l.src!, r)) r();
+            })
+          : null,
+      ),
+    );
+    renderDesign(c.getContext("2d")!, c.width, c.height, design, { preview: false });
+    return withDpi(await canvasToBlob(c));
+  };
+
+  const makeMockup = async (code: string) => {
+    const a = art.canvas;
+    if (!a) return null;
+    const S = 1080;
+    const c = document.createElement("canvas");
+    c.width = S;
+    c.height = 1240;
+    const ctx = c.getContext("2d")!;
+    ctx.fillStyle = COLORS.pink;
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.fillStyle = "rgba(11,11,43,0.12)";
+    for (let y = 12; y < c.height; y += 36) for (let x = 12; x < S; x += 36) ctx.fillRect(x, y, 4, 4);
+    const g = gl.current;
+    if (g && g.width) {
+      const box = { w: S, h: 760 };
+      const s = Math.min(box.w / g.width, box.h / g.height);
+      ctx.drawImage(g, (S - g.width * s) / 2, 20 + (box.h - g.height * s) / 2, g.width * s, g.height * s);
+    }
+    const aw = S - 120;
+    const ah = (aw * PRINT_CM.h) / PRINT_CM.w;
+    ctx.fillStyle = "#0B0B2B";
+    ctx.fillRect(60 + 8, 810 + 10, aw, ah);
+    ctx.drawImage(a, 60, 810, aw, ah);
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = "#0B0B2B";
+    ctx.strokeRect(60, 810, aw, ah);
+    ctx.fillStyle = COLORS.cream;
+    ctx.font = `700 34px ${getComputedStyle(document.documentElement).getPropertyValue("--font-body")}`;
+    ctx.textAlign = "center";
+    ctx.fillText(`Pedido ${code} · arte ${PRINT_CM.w} × ${PRINT_CM.h} cm`, S / 2, 1200);
+    return canvasToBlob(c, "image/jpeg", 0.9);
+  };
+
+  const mugLabel =
+    mug.type === "branca"
+      ? "Branca"
+      : mug.type === "magica"
+        ? "Mágica (preta, revela com calor)"
+        : `Alça e interior coloridos (${MUG_COLORS.find((m) => m.c === mug.color)?.name ?? mug.color})`;
+
+  const buildMessage = (code: string) => {
+    const texts = design.layers
+      .filter((l) => l.type === "text" && !l.hidden && /[\p{L}\p{N}]/u.test(l.text))
+      .map((l) => `"${(l as { text: string }).text.replace(/\n/g, " ")}"`);
+    const photos = design.layers.filter((l) => l.type === "image" && l.src && !l.hidden).length;
+    return [
+      "Oi, Boyarte! Montei minha caneca no site 🎨",
+      `*Pedido ${code}*`,
+      `• Caneca: ${mugLabel}`,
+      `• Quantidade: ${order.qty}`,
+      order.name.trim() && `• Nome: ${order.name.trim()}`,
+      texts.length > 0 && `• Textos: ${texts.join(" / ")}`,
+      photos > 0 && `• Fotos: ${photos}`,
+      order.notes.trim() && `• Obs: ${order.notes.trim()}`,
+      "",
+      `Vou mandar a arte (${PRINT_CM.w}×${PRINT_CM.h} cm) e a prévia aqui na conversa.`,
+    ]
+      .filter((x) => x !== false && x !== "")
+      .join("\n")
+      .replace(`${code}*`, `${code}*\n`);
+  };
+
+  const warnings = () => {
+    const out: string[] = [];
+    const W = PREVIEW_PX.w;
+    const H = PREVIEW_PX.h;
+    const sx = (SAFE_CM / PRINT_CM.w) * W;
+    const sy = (SAFE_CM / PRINT_CM.h) * H;
+    const empty = design.layers.filter((l) => l.type === "image" && !l.src && !l.hidden).length;
+    if (empty) out.push(`Tem ${empty} espaço${empty > 1 ? "s" : ""} de foto vazio${empty > 1 ? "s" : ""}: ele${empty > 1 ? "s" : ""} não vai${empty > 1 ? "ão" : ""} na arte.`);
+    for (const l of design.layers) {
+      if (l.hidden) continue;
+      if (l.type === "image" && l.src && dpiQuality(effectiveDpi(l.natW, printedWidthCm(l))).level === "baixa")
+        out.push("Uma das fotos é pequena pra esse tamanho e pode sair borrada. Se tiver uma versão maior, melhor.");
+      const b = art.boxes.get(l.id);
+      if (l.type === "image" || !b || b.w > W * 0.9) continue;
+      const c = Math.cos(b.rot);
+      const s = Math.sin(b.rot);
+      const ex = (Math.abs(c) * b.w + Math.abs(s) * b.h) / 2;
+      const ey = (Math.abs(s) * b.w + Math.abs(c) * b.h) / 2;
+      if (b.cx - ex < sx || b.cx + ex > W - sx || b.cy - ey < sy * 0.6 || b.cy + ey > H - sy * 0.6)
+        out.push(`"${layerLabel(l)}" está encostando na borda e pode ser cortado na impressão.`);
+    }
+    if (!design.layers.some((l) => !l.hidden && (l.type !== "image" || l.src))) out.push("A arte está só com o fundo. Tá certo isso?");
+    return [...new Set(out)];
+  };
+
+  return (
+    <>
+      <div className="modes" role="tablist" aria-label="Modo do editor">
+        <button role="tab" aria-selected={mode === "simples"} onClick={() => setMode("simples")}>
+          Simples
+          <small>modelos prontos, rapidinho</small>
+        </button>
+        <button role="tab" aria-selected={mode === "avancado"} onClick={() => setMode("avancado")}>
+          Avançado
+          <small>controle total, camada por camada</small>
+        </button>
+      </div>
+
+      <div className="studio__grid">
+        <div className="studio__left">
+          <motion.div className="studio__stage" initial={{ rotate: -1.5 }} whileInView={{ rotate: 1 }} transition={{ type: "spring", stiffness: 60 }}>
+            <StudioScene art={art.canvas} version={art.version} mug={mug} onCanvas={(el) => (gl.current = el)} />
+            <span className="sticker sticker--tilt">ao vivo</span>
+            {mug.type === "magica" && <span className="stage__note">passe o mouse: a estampa aparece</span>}
+          </motion.div>
+
+          <div className="printbox">
+            <div className="printbox__bar">
+              <b>Arte de impressão</b>
+              <div className="tools">
+                <button type="button" onClick={h.undo} disabled={!h.canUndo} title="Desfazer (Ctrl+Z)" aria-label="Desfazer">
+                  ↶
+                </button>
+                <button type="button" onClick={h.redo} disabled={!h.canRedo} title="Refazer (Ctrl+Y)" aria-label="Refazer">
+                  ↷
+                </button>
+                <button type="button" aria-pressed={guides} onClick={() => setGuides((g) => !g)} title="Mostrar margem de segurança">
+                  Guias
+                </button>
+                <button type="button" onClick={() => setZoom((z) => (z >= 2 ? 1 : z + 0.5))} title="Ampliar a arte">
+                  {zoom * 100}%
+                </button>
+              </div>
+            </div>
+            <PrintCanvas
+              design={design}
+              boxes={art.boxes}
+              selectedId={selectedId}
+              onSelect={select}
+              onLayer={(id, patch, key) => api.updateLayer(id, patch, key)}
+              onRender={(canvas, boxes) => setArt((a) => ({ canvas, boxes, version: a.version + 1 }))}
+              onEditText={editText}
+              onKey={onKey}
+              guides={guides}
+              zoom={zoom}
+            />
+            <p className="printbox__hint">
+              Arraste pra mover · bolinha de cima gira · cantos aumentam · 2 cliques edita o texto. Deixe o importante dentro da linha tracejada.
+            </p>
+            {uploadError && <p className="warn">Não consegui abrir essa imagem. Tenta outra (JPG ou PNG).</p>}
+          </div>
+        </div>
+
+        <div className="studio__right">
+          {mode === "simples" ? <SimplePanel api={api} onAdvanced={() => setMode("avancado")} /> : <AdvancedPanel api={api} />}
+
+          <section className="orderbox">
+            <h3 className="stepbox__title">
+              <span>✓</span>
+              Sua caneca
+            </h3>
+            <div className="mugtypes">
+              {MUG_TYPES.map((t) => (
+                <button key={t.id} type="button" aria-pressed={mug.type === t.id} onClick={() => setMug((m) => ({ ...m, type: t.id }))}>
+                  <b>{t.label}</b>
+                  <small>{t.hint}</small>
+                </button>
+              ))}
+            </div>
+            {mug.type === "colorida" && (
+              <div className="swatches">
+                {MUG_COLORS.map((c) => (
+                  <button
+                    key={c.c}
+                    type="button"
+                    className="swatch"
+                    title={c.name}
+                    aria-label={c.name}
+                    aria-pressed={mug.color === c.c}
+                    style={{ background: c.c }}
+                    onClick={() => setMug((m) => ({ ...m, color: c.c }))}
+                  />
+                ))}
+              </div>
+            )}
+            <div className="orderbox__row">
+              <label className="field">
+                <span className="field__label">Seu nome</span>
+                <input className="input input--sm" value={order.name} maxLength={60} onChange={(e) => setOrder((o) => ({ ...o, name: e.target.value }))} placeholder="Como te chamamos?" />
+              </label>
+              <div className="field">
+                <span className="field__label">Quantidade</span>
+                <div className="qty">
+                  <button type="button" onClick={() => setOrder((o) => ({ ...o, qty: Math.max(1, o.qty - 1) }))} aria-label="Menos">
+                    −
+                  </button>
+                  <output>{order.qty}</output>
+                  <button type="button" onClick={() => setOrder((o) => ({ ...o, qty: Math.min(999, o.qty + 1) }))} aria-label="Mais">
+                    +
+                  </button>
+                </div>
+              </div>
+            </div>
+            <label className="field">
+              <span className="field__label">Observação (opcional)</span>
+              <textarea
+                className="input input--sm input--area"
+                rows={2}
+                maxLength={400}
+                value={order.notes}
+                onChange={(e) => setOrder((o) => ({ ...o, notes: e.target.value }))}
+                placeholder="Ex.: é presente, preciso até sexta"
+              />
+            </label>
+            <button type="button" className="btn btn--pink btn--lg btn--block" onClick={() => setSending(newCode())}>
+              Enviar no WhatsApp →
+            </button>
+            <p className="fineprint">
+              A gente recebe a arte pronta em {PRINT_CM.w}×{PRINT_CM.h} cm e confirma tudo com você antes de imprimir.
+            </p>
+          </section>
+        </div>
+      </div>
+
+      {sending && (
+        <SendModal
+          code={sending}
+          message={buildMessage(sending)}
+          warnings={warnings()}
+          makeArt={makeArt}
+          makeMockup={() => makeMockup(sending)}
+          onClose={() => setSending(null)}
+        />
+      )}
+    </>
+  );
+}

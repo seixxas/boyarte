@@ -1,0 +1,402 @@
+import { COLORS } from "../site";
+
+/* ---------- fontes que o cliente pode escolher ---------- */
+
+export const FONTS = [
+  { key: "fat", label: "Bolota", cssVar: "--font-fat" },
+  { key: "display", label: "Bloco", cssVar: "--font-display" },
+  { key: "fredoka", label: "Fofinha", cssVar: "--font-fredoka" },
+  { key: "bebas", label: "Alta", cssVar: "--font-bebas" },
+  { key: "body", label: "Moderna", cssVar: "--font-body" },
+  { key: "playfair", label: "Elegante", cssVar: "--font-playfair" },
+  { key: "pacifico", label: "Cursiva", cssVar: "--font-pacifico" },
+  { key: "lobster", label: "Retrô", cssVar: "--font-lobster" },
+  { key: "vibes", label: "Convite", cssVar: "--font-vibes" },
+  { key: "caveat", label: "À mão", cssVar: "--font-caveat" },
+  { key: "marker", label: "Marcador", cssVar: "--font-marker" },
+  { key: "mono", label: "Máquina", cssVar: "--font-mono" },
+] as const;
+export type FontKey = (typeof FONTS)[number]["key"];
+
+/* ---------- paleta ---------- */
+
+export const PALETTE = [
+  COLORS.pink,
+  COLORS.cobalt,
+  COLORS.cream,
+  COLORS.ink,
+  "#FFFFFF",
+  "#FFC93C",
+  "#FF7A2F",
+  "#E5173F",
+  "#2BD18B",
+  "#36B5FF",
+  "#8B5CF6",
+  "#F8B4D0",
+];
+
+/* ---------- tipos ---------- */
+
+type LayerBase = {
+  id: string;
+  /** posição do centro, 0..1 da largura / altura da arte */
+  x: number;
+  y: number;
+  /** graus */
+  rotation: number;
+  opacity: number;
+  hidden?: boolean;
+  locked?: boolean;
+  /** usado pelos modelos prontos pra levar textos/fotos de um modelo pro outro */
+  slot?: string;
+};
+
+export type TextLayer = LayerBase & {
+  type: "text";
+  text: string;
+  font: FontKey;
+  /** altura da letra em fração da altura da arte */
+  size: number;
+  color: string;
+  bold: boolean;
+  italic: boolean;
+  uppercase: boolean;
+  align: "left" | "center" | "right";
+  /** em "em" */
+  letterSpacing: number;
+  lineHeight: number;
+  strokeColor: string;
+  /** 0..0.3 do tamanho da letra */
+  strokeWidth: number;
+  shadowColor: string;
+  /** 0..0.15 do tamanho da letra */
+  shadow: number;
+  /** -100 (sorriso) .. 100 (arco) */
+  curve: number;
+};
+
+export type ImageShape = "original" | "arredondada" | "quadrado" | "circulo" | "coracao" | "estrela";
+export type ImageFilter = "normal" | "pb" | "sepia" | "vivo" | "suave" | "frio";
+
+export type ImageLayer = LayerBase & {
+  type: "image";
+  src: string | null;
+  natW: number;
+  natH: number;
+  /** largura em fração da altura da arte */
+  w: number;
+  shape: ImageShape;
+  /** força a proporção da caixa (altura/largura) nos formatos retos — usado em "foto na arte toda" */
+  boxRatio?: number;
+  /** enquadramento dentro do formato */
+  zoom: number;
+  panX: number;
+  panY: number;
+  flipX: boolean;
+  filter: ImageFilter;
+  /** fração da altura da arte */
+  border: number;
+  borderColor: string;
+};
+
+export type ShapeKind = "estrela" | "brilho" | "coracao" | "pata" | "circulo" | "raio";
+export type ShapeLayer = LayerBase & {
+  type: "shape";
+  shape: ShapeKind;
+  size: number;
+  color: string;
+  strokeColor: string;
+  strokeWidth: number;
+};
+
+export type Layer = TextLayer | ImageLayer | ShapeLayer;
+
+export type Pattern = "bolinhas" | "estrelas" | "coracoes" | "patas" | "listras" | "xadrez" | "ondas" | "confete";
+export type Background = {
+  kind: "cor" | "degrade" | "estampa";
+  color: string;
+  color2: string;
+  angle: number;
+  pattern: Pattern;
+  patternColor: string;
+  patternScale: number;
+  patternOpacity: number;
+};
+
+export type MugType = "branca" | "colorida" | "magica";
+export type MugConfig = { type: MugType; color: string };
+
+export type Design = { background: Background; layers: Layer[] };
+
+/* ---------- opções de UI ---------- */
+
+export const PATTERNS: { id: Pattern; label: string }[] = [
+  { id: "bolinhas", label: "• Bolinhas" },
+  { id: "estrelas", label: "✦ Estrelas" },
+  { id: "coracoes", label: "♥ Corações" },
+  { id: "patas", label: "🐾 Patinhas" },
+  { id: "listras", label: "≡ Listras" },
+  { id: "xadrez", label: "▦ Xadrez" },
+  { id: "ondas", label: "∿ Ondas" },
+  { id: "confete", label: "✶ Confete" },
+];
+
+export const IMAGE_SHAPES: { id: ImageShape; label: string }[] = [
+  { id: "original", label: "Original" },
+  { id: "arredondada", label: "Cantinhos" },
+  { id: "quadrado", label: "Quadrado" },
+  { id: "circulo", label: "Círculo" },
+  { id: "coracao", label: "Coração" },
+  { id: "estrela", label: "Estrela" },
+];
+
+export const IMAGE_FILTERS: { id: ImageFilter; label: string }[] = [
+  { id: "normal", label: "Normal" },
+  { id: "vivo", label: "Viva" },
+  { id: "suave", label: "Suave" },
+  { id: "pb", label: "P&B" },
+  { id: "sepia", label: "Sépia" },
+  { id: "frio", label: "Fria" },
+];
+
+export const SHAPES: { id: ShapeKind; label: string; glyph: string }[] = [
+  { id: "estrela", label: "Estrela", glyph: "★" },
+  { id: "brilho", label: "Brilho", glyph: "✦" },
+  { id: "coracao", label: "Coração", glyph: "♥" },
+  { id: "pata", label: "Patinha", glyph: "🐾" },
+  { id: "circulo", label: "Círculo", glyph: "●" },
+  { id: "raio", label: "Raio", glyph: "⚡" },
+];
+
+export const EMOJIS = ["❤️", "💙", "⭐", "✨", "☕", "🎉", "🎂", "👑", "🌸", "🌈", "🦋", "🍀", "🐶", "🐱", "😂", "😍", "🥰", "😎", "🔥", "⚽", "🎮", "📚", "🎵", "🙏"];
+
+export const MUG_TYPES: { id: MugType; label: string; hint: string }[] = [
+  { id: "branca", label: "Branca", hint: "a clássica" },
+  { id: "colorida", label: "Alça e interior coloridos", hint: "escolha a cor" },
+  { id: "magica", label: "Mágica", hint: "preta, revela com calor" },
+];
+
+export const MUG_COLORS = [
+  { name: "Rosa", c: COLORS.pink },
+  { name: "Azul", c: COLORS.cobalt },
+  { name: "Azul-claro", c: "#36B5FF" },
+  { name: "Vermelha", c: "#E5173F" },
+  { name: "Amarela", c: "#FFC93C" },
+  { name: "Laranja", c: "#FF7A2F" },
+  { name: "Verde", c: "#2BD18B" },
+  { name: "Preta", c: "#16162E" },
+];
+
+/* ---------- fábrica de camadas ---------- */
+
+let seq = 0;
+export const uid = () => `l${Date.now().toString(36)}${(seq++).toString(36)}`;
+
+export function newText(p: Partial<TextLayer> = {}): TextLayer {
+  return {
+    id: uid(),
+    type: "text",
+    x: 0.5,
+    y: 0.5,
+    rotation: 0,
+    opacity: 1,
+    text: "Seu texto",
+    font: "fat",
+    size: 0.22,
+    color: COLORS.cobalt,
+    bold: false,
+    italic: false,
+    uppercase: false,
+    align: "center",
+    letterSpacing: 0,
+    lineHeight: 1.05,
+    strokeColor: COLORS.cream,
+    strokeWidth: 0,
+    shadowColor: COLORS.pink,
+    shadow: 0,
+    curve: 0,
+    ...p,
+  };
+}
+
+export function newImage(p: Partial<ImageLayer> = {}): ImageLayer {
+  return {
+    id: uid(),
+    type: "image",
+    x: 0.5,
+    y: 0.5,
+    rotation: 0,
+    opacity: 1,
+    src: null,
+    natW: 1000,
+    natH: 1000,
+    w: 0.7,
+    shape: "arredondada",
+    zoom: 1,
+    panX: 0,
+    panY: 0,
+    flipX: false,
+    filter: "normal",
+    border: 0.018,
+    borderColor: COLORS.ink,
+    ...p,
+  };
+}
+
+export function newShape(p: Partial<ShapeLayer> = {}): ShapeLayer {
+  return {
+    id: uid(),
+    type: "shape",
+    x: 0.5,
+    y: 0.5,
+    rotation: 0,
+    opacity: 1,
+    shape: "estrela",
+    size: 0.2,
+    color: COLORS.pink,
+    strokeColor: COLORS.ink,
+    strokeWidth: 0,
+    ...p,
+  };
+}
+
+export function bg(p: Partial<Background> = {}): Background {
+  return {
+    kind: "cor",
+    color: COLORS.cream,
+    color2: COLORS.pink,
+    angle: 90,
+    pattern: "estrelas",
+    patternColor: COLORS.pink,
+    patternScale: 1,
+    patternOpacity: 1,
+    ...p,
+  };
+}
+
+export function layerLabel(l: Layer) {
+  if (l.type === "text") return l.text.trim().split("\n")[0].slice(0, 22) || "Texto vazio";
+  if (l.type === "image") return l.src ? "Foto" : "Espaço pra foto";
+  return SHAPES.find((s) => s.id === l.shape)?.label ?? "Figura";
+}
+
+/** foto cobrindo os 20 × 7 cm inteiros */
+export const FULL_BLEED = { x: 0.5, y: 0.5, rotation: 0, w: 20 / 7, boxRatio: 7 / 20, shape: "quadrado" as const };
+
+/* ---------- modelos prontos ---------- */
+
+export type Template = { id: string; name: string; make: () => Design };
+
+const C = COLORS;
+
+export const TEMPLATES: Template[] = [
+  {
+    id: "nome",
+    name: "Nome gigante",
+    make: () => ({
+      background: bg({ kind: "estampa", color: C.cream, pattern: "estrelas", patternColor: C.pink }),
+      layers: [
+        newText({ slot: "t2", text: "a caneca da", font: "mono", size: 0.09, y: 0.2, color: C.cobalt, bold: true }),
+        newText({ slot: "t1", text: "ANA", font: "fat", size: 0.42, y: 0.56, color: C.pink, strokeColor: C.cobalt, strokeWidth: 0.12, shadowColor: C.cobalt, shadow: 0.07 }),
+        newText({ slot: "t3", text: "✦ não pegue ✦", font: "mono", size: 0.07, y: 0.88, color: C.cobalt }),
+      ],
+    }),
+  },
+  {
+    id: "foto-nome",
+    name: "Foto + nome",
+    make: () => ({
+      background: bg({ kind: "cor", color: C.cream }),
+      layers: [
+        newImage({ slot: "f1", x: 0.36, y: 0.5, w: 0.82, shape: "circulo", border: 0.025, borderColor: C.pink }),
+        newText({ slot: "t1", text: "Ana", font: "pacifico", size: 0.3, x: 0.64, y: 0.44, color: C.cobalt }),
+        newText({ slot: "t2", text: "2026", font: "mono", size: 0.09, x: 0.64, y: 0.72, color: C.pink, bold: true, letterSpacing: 0.3 }),
+      ],
+    }),
+  },
+  {
+    id: "frase",
+    name: "Frase",
+    make: () => ({
+      background: bg({ kind: "degrade", color: C.pink, color2: "#FFC93C", angle: 90 }),
+      layers: [
+        newText({ slot: "t1", text: "BOM DIA SÓ\nDEPOIS DO CAFÉ", font: "display", size: 0.17, y: 0.5, color: C.cream, lineHeight: 1.1, strokeColor: C.ink, strokeWidth: 0.08 }),
+        newText({ slot: "t2", text: "☕", font: "body", size: 0.2, x: 0.78, y: 0.5, rotation: 12 }),
+      ],
+    }),
+  },
+  {
+    id: "foto-inteira",
+    name: "Foto inteira",
+    make: () => ({
+      background: bg({ kind: "cor", color: "#FFFFFF" }),
+      layers: [
+        newImage({ slot: "f1", ...FULL_BLEED, border: 0 }),
+        newText({ slot: "t1", text: "Família", font: "vibes", size: 0.26, y: 0.8, color: "#FFFFFF", shadowColor: C.ink, shadow: 0.05 }),
+      ],
+    }),
+  },
+  {
+    id: "pet",
+    name: "Pet",
+    make: () => ({
+      background: bg({ kind: "estampa", color: C.cream, pattern: "patas", patternColor: "#F8B4D0" }),
+      layers: [
+        newImage({ slot: "f1", x: 0.5, y: 0.52, w: 0.86, shape: "coracao", border: 0.025, borderColor: C.pink }),
+        newText({ slot: "t1", text: "Thor", font: "fredoka", size: 0.2, x: 0.24, y: 0.5, color: C.cobalt, bold: true, rotation: -8 }),
+        newText({ slot: "t2", text: "o dono da casa", font: "caveat", size: 0.13, x: 0.77, y: 0.5, color: C.pink, rotation: 6 }),
+      ],
+    }),
+  },
+  {
+    id: "casal",
+    name: "Casal",
+    make: () => ({
+      background: bg({ kind: "estampa", color: C.cream, pattern: "coracoes", patternColor: "#F8B4D0" }),
+      layers: [
+        newImage({ slot: "f1", x: 0.33, y: 0.45, w: 0.62, shape: "circulo", border: 0.022, borderColor: C.cobalt }),
+        newImage({ slot: "f2", x: 0.67, y: 0.45, w: 0.62, shape: "circulo", border: 0.022, borderColor: C.pink }),
+        newShape({ x: 0.5, y: 0.45, size: 0.18, shape: "coracao", color: C.pink, strokeColor: C.ink, strokeWidth: 0.08 }),
+        newText({ slot: "t1", text: "Ana + Léo", font: "lobster", size: 0.15, y: 0.87, color: C.cobalt }),
+      ],
+    }),
+  },
+  {
+    id: "arco",
+    name: "Texto em arco",
+    make: () => ({
+      background: bg({ kind: "estampa", color: C.cobalt, pattern: "bolinhas", patternColor: "#1A4BC0" }),
+      layers: [
+        newText({ slot: "t1", text: "MELHOR PAI", font: "fat", size: 0.2, y: 0.42, color: "#FFC93C", curve: 55, strokeColor: C.ink, strokeWidth: 0.1 }),
+        newText({ slot: "t2", text: "DO MUNDO", font: "display", size: 0.11, y: 0.78, color: C.cream, letterSpacing: 0.1 }),
+        newShape({ x: 0.5, y: 0.6, size: 0.14, shape: "estrela", color: C.pink }),
+      ],
+    }),
+  },
+  {
+    id: "branco",
+    name: "Em branco",
+    make: () => ({ background: bg({ kind: "cor", color: "#FFFFFF" }), layers: [] }),
+  },
+];
+
+/** troca de modelo levando junto o que a pessoa já escreveu e as fotos que já subiu */
+export function applyTemplate(t: Template, current: Design): Design {
+  const next = t.make();
+  const bySlot = new Map(current.layers.filter((l) => l.slot).map((l) => [l.slot!, l]));
+  const photos = current.layers.filter((l): l is ImageLayer => l.type === "image" && !!l.src);
+  let photoIdx = 0;
+  next.layers = next.layers.map((l) => {
+    const old = l.slot ? bySlot.get(l.slot) : undefined;
+    if (l.type === "text" && old?.type === "text") return { ...l, text: old.text };
+    if (l.type === "image") {
+      const src = old?.type === "image" && old.src ? old : photos[photoIdx];
+      if (src) {
+        photoIdx++;
+        return { ...l, src: src.src, natW: src.natW, natH: src.natH };
+      }
+    }
+    return l;
+  });
+  return next;
+}
