@@ -2,7 +2,7 @@
 
 import { motion } from "motion/react";
 import dynamic from "next/dynamic";
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
   layerLabel,
   MUG_COLORS,
@@ -16,8 +16,10 @@ import {
 } from "@/lib/editor/model";
 import { ensureFonts, getImage, loadImageFile, renderDesign, type Boxes } from "@/lib/editor/render";
 import { useHistory } from "@/lib/editor/useHistory";
+import type { MugShot } from "../three/StudioScene";
 import { canvasToBlob, dpiQuality, effectiveDpi, PREVIEW_PX, PRINT_CM, PRINT_PX, SAFE_CM, withDpi } from "@/lib/print";
 import { COLORS } from "@/lib/site";
+import { orderCode } from "@/lib/order-id";
 import { patchLayer, printedWidthCm, reorderLayer, type EditorApi } from "./api";
 import { AdvancedPanel, SimplePanel } from "./Panels";
 import PrintCanvas from "./PrintCanvas";
@@ -31,7 +33,9 @@ const StudioScene = dynamic(() => import("../three/StudioScene"), {
 type Mode = "simples" | "avancado";
 type Order = { name: string; qty: number; notes: string };
 
-const newCode = () => `BOY-${Date.now().toString(36).slice(-4).toUpperCase()}`;
+const rand = (n: number, chars: string) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => chars[b % chars.length]).join("");
+/** id do pedido: "BOY-74N9" (fala com o cliente) + parte secreta (endereço da página do pedido) */
+const newOrderId = () => `BOY-${rand(4, "ABCDEFGHJKLMNPQRSTUVWXYZ23456789")}-${rand(10, "abcdefghijkmnpqrstuvwxyz23456789")}`;
 
 export default function Editor() {
   const h = useHistory<Design>(() => TEMPLATES[0].make());
@@ -45,7 +49,10 @@ export default function Editor() {
   const [zoom, setZoom] = useState(1);
   const [sending, setSending] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState(false);
-  const gl = useRef<HTMLCanvasElement | null>(null);
+  const shot = useRef<MugShot | null>(null);
+  const onShot = useCallback((s: MugShot) => {
+    shot.current = s;
+  }, []);
 
   const selected = design.layers.find((l) => l.id === selectedId) ?? null;
   const select = (id: string | null) => setSelectedId(id);
@@ -165,11 +172,14 @@ export default function Editor() {
     ctx.fillRect(0, 0, c.width, c.height);
     ctx.fillStyle = "rgba(11,11,43,0.12)";
     for (let y = 12; y < c.height; y += 36) for (let x = 12; x < S; x += 36) ctx.fillRect(x, y, 4, 4);
-    const g = gl.current;
+    const g = shot.current?.();
     if (g && g.width) {
-      const box = { w: S, h: 760 };
-      const s = Math.min(box.w / g.width, box.h / g.height);
-      ctx.drawImage(g, (S - g.width * s) / 2, 20 + (box.h - g.height * s) / 2, g.width * s, g.height * s);
+      // recorta o miolo da cena pra caneca ocupar a foto
+      const cw = g.width * 0.68;
+      const ch = g.height * 0.68;
+      const box = { w: S, h: 780 };
+      const s = Math.min(box.w / cw, box.h / ch);
+      ctx.drawImage(g, (g.width - cw) / 2, (g.height - ch) / 2 + g.height * 0.02, cw, ch, (S - cw * s) / 2, 10 + (box.h - ch * s) / 2, cw * s, ch * s);
     }
     const aw = S - 120;
     const ah = (aw * PRINT_CM.h) / PRINT_CM.w;
@@ -183,7 +193,7 @@ export default function Editor() {
     ctx.font = `700 34px ${getComputedStyle(document.documentElement).getPropertyValue("--font-body")}`;
     ctx.textAlign = "center";
     ctx.fillText(`Pedido ${code} · arte ${PRINT_CM.w} × ${PRINT_CM.h} cm`, S / 2, 1200);
-    return canvasToBlob(c, "image/jpeg", 0.9);
+    return canvasToBlob(c, "image/jpeg", 0.82);
   };
 
   const mugLabel =
@@ -193,28 +203,30 @@ export default function Editor() {
         ? "Mágica (preta, revela com calor)"
         : `Alça e interior coloridos (${MUG_COLORS.find((m) => m.c === mug.color)?.name ?? mug.color})`;
 
-  const buildMessage = (code: string) => {
+  const buildMessage = (code: string, link: string | null) => {
     const texts = design.layers
       .filter((l) => l.type === "text" && !l.hidden && /[\p{L}\p{N}]/u.test(l.text))
       .map((l) => `"${(l as { text: string }).text.replace(/\n/g, " ")}"`);
     const photos = design.layers.filter((l) => l.type === "image" && l.src && !l.hidden).length;
-    return [
-      "Oi, Boyarte! Montei minha caneca no site 🎨",
+    const name = order.name.trim();
+    const notes = order.notes.trim();
+    const lines = [
+      "Oi, Boyarte! Montei minha caneca no site.",
       `*Pedido ${code}*`,
+      "",
       `• Caneca: ${mugLabel}`,
       `• Quantidade: ${order.qty}`,
-      order.name.trim() && `• Nome: ${order.name.trim()}`,
-      texts.length > 0 && `• Textos: ${texts.join(" / ")}`,
-      photos > 0 && `• Fotos: ${photos}`,
-      order.notes.trim() && `• Obs: ${order.notes.trim()}`,
+      name ? `• Nome: ${name}` : null,
+      texts.length > 0 ? `• Textos: ${texts.join(" / ")}` : null,
+      photos > 0 ? `• Fotos: ${photos}` : null,
+      notes ? `• Obs: ${notes}` : null,
       "",
-      `Vou mandar a arte (${PRINT_CM.w}×${PRINT_CM.h} cm) e a prévia aqui na conversa.`,
-    ]
-      .filter((x) => x !== false && x !== "")
-      .join("\n")
-      .replace(`${code}*`, `${code}*\n`);
+      link
+        ? `Veja como a caneca vai ficar e baixe a arte (${PRINT_CM.w}×${PRINT_CM.h} cm):\n${link}`
+        : `Vou mandar a arte (${PRINT_CM.w}×${PRINT_CM.h} cm) e a prévia aqui na conversa.`,
+    ];
+    return lines.filter((x) => x !== null).join("\n");
   };
-
   const warnings = () => {
     const out: string[] = [];
     const W = PREVIEW_PX.w;
@@ -256,7 +268,7 @@ export default function Editor() {
       <div className="studio__grid">
         <div className="studio__left">
           <motion.div className="studio__stage" initial={{ rotate: -1.5 }} whileInView={{ rotate: 1 }} transition={{ type: "spring", stiffness: 60 }}>
-            <StudioScene art={art.canvas} version={art.version} mug={mug} onCanvas={(el) => (gl.current = el)} />
+            <StudioScene art={art.canvas} version={art.version} mug={mug} onShot={onShot} />
             <span className="sticker sticker--tilt">ao vivo</span>
             {mug.type === "magica" && <span className="stage__note">passe o mouse: a estampa aparece</span>}
           </motion.div>
@@ -359,7 +371,7 @@ export default function Editor() {
                 placeholder="Ex.: é presente, preciso até sexta"
               />
             </label>
-            <button type="button" className="btn btn--pink btn--lg btn--block" onClick={() => setSending(newCode())}>
+            <button type="button" className="btn btn--pink btn--lg btn--block" onClick={() => setSending(newOrderId())}>
               Enviar no WhatsApp →
             </button>
             <p className="fineprint">
@@ -371,11 +383,12 @@ export default function Editor() {
 
       {sending && (
         <SendModal
-          code={sending}
-          message={buildMessage(sending)}
+          id={sending}
+          code={orderCode(sending)}
+          message={(link) => buildMessage(orderCode(sending), link)}
           warnings={warnings()}
           makeArt={makeArt}
-          makeMockup={() => makeMockup(sending)}
+          makeMockup={() => makeMockup(orderCode(sending))}
           onClose={() => setSending(null)}
         />
       )}

@@ -2338,3 +2338,92 @@ button {
     white-space: normal;
   }
 }
+
+/* envio com link */
+.sendone {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.sendone .btn {
+  padding: 20px 24px;
+  font-size: 16px;
+  white-space: normal;
+}
+.sendone small {
+  font-size: 13px;
+  opacity: 0.75;
+  text-align: center;
+}
+
+/* página do pedido (/p/...) */
+.order {
+  min-height: 100dvh;
+  background:
+    radial-gradient(circle at 1px 1px, rgba(11, 11, 43, 0.16) 1.5px, transparent 0) 0 0 / 24px 24px,
+    var(--pink);
+  padding: 32px 16px 60px;
+  display: grid;
+  place-items: start center;
+}
+.order__box {
+  width: min(720px, 100%);
+  background: var(--cream);
+  border: 3px solid var(--ink);
+  border-radius: 32px;
+  box-shadow: 10px 12px 0 var(--ink);
+  padding: clamp(20px, 4vw, 36px);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.order__box .eyebrow {
+  margin: 0;
+}
+.order__title {
+  margin: -6px 0 0;
+  font-family: var(--font-display), monospace;
+  font-size: clamp(28px, 6vw, 48px);
+  text-transform: uppercase;
+  color: var(--cobalt);
+  line-height: 1;
+}
+.order__mock {
+  width: 100%;
+  border: 3px solid var(--ink);
+  border-radius: 20px;
+  display: block;
+}
+.order__art {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.order__art h2 {
+  margin: 0;
+  font-family: var(--font-display), monospace;
+  text-transform: uppercase;
+  font-size: 20px;
+}
+.order__art p {
+  margin: -6px 0 0;
+  font-family: var(--font-mono), monospace;
+  font-size: 12px;
+  color: var(--cobalt);
+}
+.order__art img {
+  width: 100%;
+  border: 2.5px solid var(--ink);
+  border-radius: 8px;
+  background: #fff;
+  display: block;
+}
+.order__art .btn {
+  white-space: normal;
+}
+.order__date {
+  margin: 0;
+  font-size: 12px;
+  opacity: 0.6;
+  text-align: center;
+}

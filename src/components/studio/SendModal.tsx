@@ -1,12 +1,16 @@
 "use client";
 
+import { upload } from "@vercel/blob/client";
 import { useEffect, useState } from "react";
 import { PRINT_CM, PRINT_DPI, PRINT_PX, downloadBlob } from "@/lib/print";
 import { whatsappLink } from "@/lib/site";
 
 type Files = { art: File; mock: File | null; artUrl: string; mockUrl: string | null };
 
+type Up = "subindo" | "ok" | "falhou";
+
 export default function SendModal({
+  id,
   code,
   message,
   warnings,
@@ -14,8 +18,10 @@ export default function SendModal({
   makeMockup,
   onClose,
 }: {
+  id: string;
   code: string;
-  message: string;
+  /** monta a mensagem; com link quando as imagens subiram */
+  message: (link: string | null) => string;
   warnings: string[];
   makeArt: () => Promise<Blob>;
   makeMockup: () => Promise<Blob | null>;
@@ -25,6 +31,8 @@ export default function SendModal({
   const [error, setError] = useState(false);
   const [done, setDone] = useState<{ a?: boolean; b?: boolean }>({});
   const [canShare, setCanShare] = useState(false);
+  const [up, setUp] = useState<Up>("subindo");
+  const [link, setLink] = useState<string | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -41,6 +49,19 @@ export default function SendModal({
         const list = mockFile ? [artFile, mockFile] : [artFile];
         setCanShare(typeof navigator.canShare === "function" && navigator.canShare({ files: list }) && matchMedia("(pointer: coarse)").matches);
         setFiles({ art: artFile, mock: mockFile, artUrl, mockUrl });
+        // sobe as imagens pra loja receber a foto da caneca pelo link da mensagem
+        try {
+          const opts = { access: "public" as const, handleUploadUrl: "/api/pedido" };
+          await Promise.all([
+            upload(`pedidos/${id}/arte.png`, artFile, opts),
+            mockFile ? upload(`pedidos/${id}/previa.jpg`, mockFile, opts) : null,
+          ]);
+          if (!alive) return;
+          setLink(`${location.origin}/p/${id}`);
+          setUp("ok");
+        } catch {
+          if (alive) setUp("falhou");
+        }
       } catch {
         if (alive) setError(true);
       }
@@ -66,8 +87,8 @@ export default function SendModal({
     }
   };
   const chat = (
-    <a className="btn btn--pink btn--block" href={whatsappLink(message)} target="_blank" rel="noreferrer" onClick={() => setDone((d) => ({ ...d, a: true }))}>
-      {canShare ? "Abrir conversa com a Boyarte" : "Abrir WhatsApp com o pedido"}
+    <a className="btn btn--pink btn--block" href={whatsappLink(message(link))} target="_blank" rel="noreferrer" onClick={() => setDone((d) => ({ ...d, a: true }))}>
+      {link ? "Enviar pedido no WhatsApp →" : canShare ? "Abrir conversa com a Boyarte" : "Abrir WhatsApp com o pedido"}
     </a>
   );
 
@@ -113,6 +134,16 @@ export default function SendModal({
               </ul>
             )}
 
+            {up === "subindo" && <div className="modal__loading">Enviando as imagens pra Boyarte…</div>}
+
+            {up === "ok" && (
+              <div className="sendone" data-done={done.a || undefined}>
+                {chat}
+                <small>A foto da caneca e a arte em {PRINT_CM.w}×{PRINT_CM.h} cm vão junto, no link da mensagem. É só apertar enviar.</small>
+              </div>
+            )}
+
+            {up === "falhou" && (
             <ol className="sendsteps">
               {canShare ? (
                 <>
@@ -161,7 +192,8 @@ export default function SendModal({
                 </>
               )}
             </ol>
-            {canShare && (
+            )}
+            {up !== "subindo" && (canShare || up === "ok") && (
               <button type="button" className="link link--center" onClick={download}>
                 ou baixar os arquivos
               </button>
