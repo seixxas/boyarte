@@ -1,4 +1,4 @@
-import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { ORDER_ID } from "./order-id";
 
@@ -15,6 +15,10 @@ export const ORDER_FILES = {
 export type OrderFile = keyof typeof ORDER_FILES;
 
 export const MAX_BYTES = 20 * 1024 * 1024;
+
+/** Quantos dias a arte e a prévia ficam guardadas (dá tempo da loja baixar). */
+export const KEEP_DAYS = Math.max(1, Number(process.env.ORDER_KEEP_DAYS) || 7);
+const KEEP_MS = KEEP_DAYS * 24 * 60 * 60 * 1000;
 
 const dir = (id: string) => path.join(DATA_DIR, "pedidos", id);
 
@@ -44,5 +48,27 @@ export async function orderFiles(id: string) {
   const [art, mock] = await Promise.all([info("arte.png"), info("previa.jpg")]);
   if (!art && !mock) return null;
   const url = (name: OrderFile) => `/api/pedido/${id}/${name}`;
-  return { art: art ? url("arte.png") : null, mock: mock ? url("previa.jpg") : null, at: (art ?? mock)!.mtime };
+  const at = (art ?? mock)!.mtime;
+  return {
+    art: art ? url("arte.png") : null,
+    mock: mock ? url("previa.jpg") : null,
+    at,
+    until: new Date(at.getTime() + KEEP_MS),
+  };
+}
+
+/** Apaga os pedidos mais velhos que KEEP_DAYS. Roda sozinho (ver src/instrumentation.ts). */
+export async function purgeOldOrders() {
+  const root = path.join(DATA_DIR, "pedidos");
+  const ids = await readdir(root).catch(() => [] as string[]);
+  let removed = 0;
+  for (const id of ids) {
+    if (!ORDER_ID.test(id)) continue;
+    const info = await stat(dir(id)).catch(() => null);
+    if (info && Date.now() - info.mtimeMs > KEEP_MS) {
+      await rm(dir(id), { recursive: true, force: true });
+      removed++;
+    }
+  }
+  if (removed) console.log(`[pedidos] ${removed} pedido(s) com mais de ${KEEP_DAYS} dias apagado(s)`);
 }

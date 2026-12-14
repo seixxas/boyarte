@@ -56,8 +56,13 @@ export default async function OrderPage({ params }: Props) {
             </a>
           </section>
         )}
-        <p className="order__date">Enviado em {new Date(f.at).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}</p>
+        <p className="order__date">
+          Enviado em {fmt(f.at)}. A arte fica disponível até {fmt(f.until)}, depois é apagada.
+        </p>
       </div>
     </main>
   );
 }
+
+const fmt = (d: Date) =>
+  d.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" });
