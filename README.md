@@ -1,36 +1,27 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Canecas Boyarte
 
-## Getting Started
+Vitrine de canecas com editor de personalização (arte de impressão 20 × 7 cm, 300 DPI)
+e envio do pedido pelo WhatsApp. Next.js 16 + React Three Fiber.
 
-First, run the development server:
+## Rodar local
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Os pedidos enviados ficam em `.data/pedidos/` (fora do git).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Produção (Dokploy, VPS Hostinger)
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Publicado pelo Dokploy a partir deste repositório (branch `main`, deploy a cada push).
 
-## Learn More
+- **Build Type:** Dockerfile (`./Dockerfile`)
+- **Porta do container:** 3000
+- **Volume obrigatório:** montar um volume em `/app/data`. É onde ficam a arte e a
+  prévia de cada pedido; sem o volume elas somem a cada deploy.
+- **Domínio com HTTPS:** o WhatsApp só mostra a foto da caneca na prévia do link
+  com HTTPS.
+- Não precisa de variável de ambiente.
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+O número do WhatsApp da loja fica em `src/lib/site.ts`.
