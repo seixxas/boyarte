@@ -31,6 +31,23 @@ const StudioScene = dynamic(() => import("../three/StudioScene"), {
 });
 
 type Mode = "simples" | "avancado";
+/** abas dos controles no celular (no desktop tudo aparece junto) */
+export type Tab = "modelo" | "textos" | "fotos" | "fundo" | "editar" | "pedido";
+const TABS: Record<Mode, { id: Tab; label: string }[]> = {
+  simples: [
+    { id: "modelo", label: "Modelo" },
+    { id: "textos", label: "Textos" },
+    { id: "fotos", label: "Fotos" },
+    { id: "fundo", label: "Fundo" },
+    { id: "pedido", label: "Pedido ✓" },
+  ],
+  avancado: [
+    { id: "editar", label: "Editar" },
+    { id: "fundo", label: "Fundo" },
+    { id: "pedido", label: "Pedido ✓" },
+  ],
+};
+const isPhone = () => matchMedia("(max-width: 900px)").matches;
 type Order = { name: string; qty: number; notes: string };
 
 const rand = (n: number, chars: string) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => chars[b % chars.length]).join("");
@@ -42,6 +59,10 @@ export default function Editor() {
   const design = h.state;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>("simples");
+  const [tab, setTab] = useState<Tab>("modelo");
+  const [view, setView] = useState<"caneca" | "arte">("caneca");
+  const dockRef = useRef<HTMLDivElement>(null);
+  const controlsRef = useRef<HTMLDivElement>(null);
   const [mug, setMug] = useState<MugConfig>({ type: "colorida", color: COLORS.pink });
   const [order, setOrder] = useState<Order>({ name: "", qty: 1, notes: "" });
   const [art, setArt] = useState<{ canvas: HTMLCanvasElement | null; version: number; boxes: Boxes }>({ canvas: null, version: 0, boxes: new Map() });
@@ -55,7 +76,33 @@ export default function Editor() {
   }, []);
 
   const selected = design.layers.find((l) => l.id === selectedId) ?? null;
-  const select = (id: string | null) => setSelectedId(id);
+  const select = (id: string | null) => {
+    setSelectedId(id);
+    // tocou em algo na arte: abre a aba que edita aquilo
+    const l = id ? design.layers.find((x) => x.id === id) : null;
+    if (!l) return;
+    if (mode === "avancado") setTab("editar");
+    else if (l.type === "text") setTab("textos");
+    else if (l.type === "image") setTab("fotos");
+  };
+  const changeMode = (m: Mode) => {
+    setMode(m);
+    setTab(TABS[m][0].id);
+    setView(m === "avancado" ? "arte" : "caneca");
+  };
+  /** troca de aba e, se a pessoa já desceu, volta pro começo dos controles (logo abaixo da caneca fixa) */
+  const goTab = (t: Tab) => {
+    setTab(t);
+    requestAnimationFrame(() => {
+      const c = controlsRef.current;
+      const d = dockRef.current;
+      if (!c || !d || !isPhone()) return;
+      const y = c.getBoundingClientRect().top + scrollY - d.offsetHeight - 12;
+      if (scrollY > y) scrollTo({ top: y, behavior: "smooth" });
+    });
+  };
+  const tabs = TABS[mode];
+  const next = tabs[tabs.findIndex((t) => t.id === tab) + 1];
 
   const api: EditorApi = {
     design,
@@ -255,18 +302,37 @@ export default function Editor() {
   return (
     <>
       <div className="modes" role="tablist" aria-label="Modo do editor">
-        <button role="tab" aria-selected={mode === "simples"} onClick={() => setMode("simples")}>
+        <button role="tab" aria-selected={mode === "simples"} onClick={() => changeMode("simples")}>
           Simples
           <small>modelos prontos, rapidinho</small>
         </button>
-        <button role="tab" aria-selected={mode === "avancado"} onClick={() => setMode("avancado")}>
+        <button role="tab" aria-selected={mode === "avancado"} onClick={() => changeMode("avancado")}>
           Avançado
           <small>controle total, camada por camada</small>
         </button>
       </div>
 
       <div className="studio__grid">
-        <div className="studio__left">
+        <div className="studio__left" ref={dockRef} data-view={view}>
+          {/* só no celular: alterna caneca 3D / arte e desfaz sem sair do lugar */}
+          <div className="dock__bar">
+            <div className="dock__view" role="tablist" aria-label="Ver">
+              <button type="button" role="tab" aria-selected={view === "caneca"} onClick={() => setView("caneca")}>
+                Caneca 3D
+              </button>
+              <button type="button" role="tab" aria-selected={view === "arte"} onClick={() => setView("arte")}>
+                Arte
+              </button>
+            </div>
+            <div className="tools">
+              <button type="button" onClick={h.undo} disabled={!h.canUndo} aria-label="Desfazer">
+                ↶
+              </button>
+              <button type="button" onClick={h.redo} disabled={!h.canRedo} aria-label="Refazer">
+                ↷
+              </button>
+            </div>
+          </div>
           <motion.div className="studio__stage" initial={{ rotate: -1.5 }} whileInView={{ rotate: 1 }} transition={{ type: "spring", stiffness: 60 }}>
             <StudioScene art={art.canvas} version={art.version} mug={mug} onShot={onShot} />
             <span className="sticker sticker--tilt">ao vivo</span>
@@ -308,12 +374,30 @@ export default function Editor() {
             </p>
             {uploadError && <p className="warn">Não consegui abrir essa imagem. Tenta outra (JPG ou PNG).</p>}
           </div>
+
+          <nav className="mtabs" role="tablist" aria-label="O que mudar">
+            {tabs.map((t) => (
+              <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => goTab(t.id)}>
+                {t.label}
+              </button>
+            ))}
+          </nav>
         </div>
 
-        <div className="studio__right">
-          {mode === "simples" ? <SimplePanel api={api} onAdvanced={() => setMode("avancado")} /> : <AdvancedPanel api={api} />}
+        <div className="studio__right" ref={controlsRef}>
+          {mode === "simples" ? (
+            <SimplePanel api={api} tab={tab} onAdvanced={() => changeMode("avancado")} />
+          ) : (
+            <AdvancedPanel api={api} tab={tab} />
+          )}
 
-          <section className="orderbox">
+          {next && (
+            <button type="button" className="mnext" onClick={() => goTab(next.id)}>
+              Próximo: <b>{next.label}</b> →
+            </button>
+          )}
+
+          <section className="orderbox" data-off={tab !== "pedido" || undefined}>
             <h3 className="stepbox__title">
               <span>✓</span>
               Sua caneca

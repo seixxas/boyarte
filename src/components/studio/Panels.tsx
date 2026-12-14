@@ -16,6 +16,7 @@ import {
   type TextLayer,
 } from "@/lib/editor/model";
 import type { EditorApi } from "./api";
+import type { Tab } from "./Editor";
 import { ColorRow, Section, Seg, Slider, Step } from "./controls";
 import { ImageEditor, LayerEditor, TextEditor, UploadButton } from "./LayerEditors";
 import TemplatePicker from "./TemplatePicker";
@@ -68,14 +69,14 @@ export function BackgroundEditor({ api, quick }: { api: EditorApi; quick?: boole
 
 /* ---------- modo simples ---------- */
 
-export function SimplePanel({ api, onAdvanced }: { api: EditorApi; onAdvanced: () => void }) {
+export function SimplePanel({ api, tab, onAdvanced }: { api: EditorApi; tab: Tab; onAdvanced: () => void }) {
   const [tpl, setTpl] = useState<string | null>("nome");
   const texts = api.design.layers.filter((l): l is TextLayer => l.type === "text");
   const photos = api.design.layers.filter((l): l is ImageLayer => l.type === "image");
 
   return (
     <div className="panel">
-      <Step n={1} title="Escolha um modelo">
+      <Step n={1} title="Escolha um modelo" off={tab !== "modelo"}>
         <TemplatePicker
           active={tpl}
           onPick={(t) => {
@@ -86,7 +87,7 @@ export function SimplePanel({ api, onAdvanced }: { api: EditorApi; onAdvanced: (
         />
       </Step>
 
-      <Step n={2} title="Escreva do seu jeito">
+      <Step n={2} title="Escreva do seu jeito" off={tab !== "textos"}>
         {texts.length === 0 && <p className="muted">Esse modelo não tem texto. Quer colocar um?</p>}
         {texts.map((l, i) => (
           <div key={l.id} className="card-ed" data-active={api.selected?.id === l.id || undefined}>
@@ -97,6 +98,9 @@ export function SimplePanel({ api, onAdvanced }: { api: EditorApi; onAdvanced: (
               </button>
             </div>
             <TextEditor l={l} api={api} compact />
+            <button type="button" className="ed__tap" onClick={() => api.select(l.id)}>
+              Mudar letra, cor e tamanho
+            </button>
           </div>
         ))}
         <button type="button" className="addbtn" onClick={() => api.add(newText({ y: 0.5, x: 0.5 }))}>
@@ -104,7 +108,7 @@ export function SimplePanel({ api, onAdvanced }: { api: EditorApi; onAdvanced: (
         </button>
       </Step>
 
-      <Step n={3} title="Fotos">
+      <Step n={3} title="Fotos" off={tab !== "fotos"}>
         {photos.map((l, i) => (
           <div key={l.id} className="card-ed" data-active={api.selected?.id === l.id || undefined}>
             <div className="card-ed__head">
@@ -119,11 +123,11 @@ export function SimplePanel({ api, onAdvanced }: { api: EditorApi; onAdvanced: (
         <UploadButton className="addbtn" label="+ Adicionar foto" onFile={(f) => api.upload(f)} />
       </Step>
 
-      <Step n={4} title="Fundo">
+      <Step n={4} title="Fundo" off={tab !== "fundo"}>
         <BackgroundEditor api={api} quick />
       </Step>
 
-      <button type="button" className="gotoadv" onClick={onAdvanced}>
+      <button type="button" className="gotoadv" onClick={onAdvanced} data-off={tab !== "modelo" || undefined}>
         Quer controlar tudo? <b>Abrir modo avançado →</b>
         <small>camadas, curvatura, contorno, sombra, filtros, figurinhas…</small>
       </button>
@@ -157,76 +161,80 @@ function LayerRow({ l, api, index, total }: { l: Layer; api: EditorApi; index: n
   );
 }
 
-export function AdvancedPanel({ api }: { api: EditorApi }) {
+export function AdvancedPanel({ api, tab }: { api: EditorApi; tab: Tab }) {
   const [stickers, setStickers] = useState(false);
   const layers = api.design.layers;
   const sel = api.selected;
 
   return (
     <div className="panel">
-      <div className="addbar">
-        <button type="button" onClick={() => api.add(newText())}>
-          <b>T</b> Texto
-        </button>
-        <UploadButton className="addbar__up" label="▣ Foto" onFile={(f) => api.upload(f)} />
-        <button type="button" onClick={() => api.add(newImage({ w: 0.7 }))} title="Espaço reservado pra foto">
-          ⬚ Espaço
-        </button>
-        <button type="button" aria-pressed={stickers} onClick={() => setStickers((s) => !s)}>
-          ✦ Figurinha
-        </button>
-      </div>
-      {stickers && (
-        <div className="stickers">
-          {SHAPES.map((s) => (
-            <button key={s.id} type="button" title={s.label} onClick={() => api.add(newShape({ shape: s.id }))}>
-              {s.glyph}
-            </button>
-          ))}
-          {EMOJIS.map((e) => (
-            <button key={e} type="button" onClick={() => api.add(newText({ text: e, font: "body", size: 0.2, x: 0.5 + (Math.random() - 0.5) * 0.3 }))}>
-              {e}
-            </button>
-          ))}
+      <div className="pane" data-off={tab !== "editar" || undefined}>
+        <div className="addbar">
+          <button type="button" onClick={() => api.add(newText())}>
+            <b>T</b> Texto
+          </button>
+          <UploadButton className="addbar__up" label="▣ Foto" onFile={(f) => api.upload(f)} />
+          <button type="button" onClick={() => api.add(newImage({ w: 0.7 }))} title="Espaço reservado pra foto">
+            ⬚ Espaço
+          </button>
+          <button type="button" aria-pressed={stickers} onClick={() => setStickers((s) => !s)}>
+            ✦ Figurinha
+          </button>
         </div>
-      )}
-
-      <Section title={`Camadas (${layers.length})`}>
-        {layers.length === 0 ? (
-          <p className="muted">Nada aqui ainda. Comece adicionando um texto ou uma foto.</p>
-        ) : (
-          <ol className="layers">
-            {[...layers].reverse().map((l) => {
-              const i = layers.indexOf(l);
-              return <LayerRow key={l.id} l={l} api={api} index={i} total={layers.length} />;
-            })}
-          </ol>
+        {stickers && (
+          <div className="stickers">
+            {SHAPES.map((s) => (
+              <button key={s.id} type="button" title={s.label} onClick={() => api.add(newShape({ shape: s.id }))}>
+                {s.glyph}
+              </button>
+            ))}
+            {EMOJIS.map((e) => (
+              <button key={e} type="button" onClick={() => api.add(newText({ text: e, font: "body", size: 0.2, x: 0.5 + (Math.random() - 0.5) * 0.3 }))}>
+                {e}
+              </button>
+            ))}
+          </div>
         )}
-        <p className="muted">Em cima da lista = na frente na caneca.</p>
-      </Section>
 
-      {sel ? (
-        <section className="inspector">
-          <header>
-            <span>{sel.type === "text" ? "Texto" : sel.type === "image" ? "Foto" : "Figurinha"}</span>
-            <div>
-              <button type="button" onClick={() => api.duplicate(sel.id)} title="Duplicar (Ctrl+D)">
-                ⧉ Duplicar
-              </button>
-              <button type="button" className="danger" onClick={() => api.remove(sel.id)} title="Apagar (Delete)">
-                🗑 Apagar
-              </button>
-            </div>
-          </header>
-          <LayerEditor l={sel} api={api} />
-        </section>
-      ) : (
-        <p className="hintbox">Toque em algo na arte (ou na lista de camadas) pra editar.</p>
-      )}
+        <Section title={`Camadas (${layers.length})`}>
+          {layers.length === 0 ? (
+            <p className="muted">Nada aqui ainda. Comece adicionando um texto ou uma foto.</p>
+          ) : (
+            <ol className="layers">
+              {[...layers].reverse().map((l) => {
+                const i = layers.indexOf(l);
+                return <LayerRow key={l.id} l={l} api={api} index={i} total={layers.length} />;
+              })}
+            </ol>
+          )}
+          <p className="muted">Em cima da lista = na frente na caneca.</p>
+        </Section>
 
-      <Section title="Fundo" open={!sel}>
-        <BackgroundEditor api={api} />
-      </Section>
+        {sel ? (
+          <section className="inspector">
+            <header>
+              <span>{sel.type === "text" ? "Texto" : sel.type === "image" ? "Foto" : "Figurinha"}</span>
+              <div>
+                <button type="button" onClick={() => api.duplicate(sel.id)} title="Duplicar (Ctrl+D)">
+                  ⧉ Duplicar
+                </button>
+                <button type="button" className="danger" onClick={() => api.remove(sel.id)} title="Apagar (Delete)">
+                  🗑 Apagar
+                </button>
+              </div>
+            </header>
+            <LayerEditor l={sel} api={api} />
+          </section>
+        ) : (
+          <p className="hintbox">Toque em algo na arte (ou na lista de camadas) pra editar.</p>
+        )}
+      </div>
+
+      <div className="pane" data-off={tab !== "fundo" || undefined}>
+        <Section title="Fundo" open={!sel || tab === "fundo"}>
+          <BackgroundEditor api={api} />
+        </Section>
+      </div>
     </div>
   );
 }

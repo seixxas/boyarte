@@ -85,11 +85,12 @@ export function TextEditor({ l, api, compact }: { l: TextLayer; api: EditorApi; 
         placeholder="Escreva aqui"
         aria-label="Texto"
       />
-      <FontPicker value={l.font} onChange={(font) => set({ font })} row={compact} />
-      <ColorRow label={compact ? undefined : "Cor da letra"} value={l.color} onChange={(color) => set({ color }, "color")} />
-      {compact ? (
-        <Slider label="Tamanho" value={l.size} min={0.04} max={0.9} onChange={(size) => set({ size }, "size")} format={pct} />
-      ) : (
+      <div className="ed__more">
+        <FontPicker value={l.font} onChange={(font) => set({ font })} row={compact} />
+        <ColorRow label={compact ? undefined : "Cor da letra"} value={l.color} onChange={(color) => set({ color }, "color")} />
+        {compact && <Slider label="Tamanho" value={l.size} min={0.04} max={0.9} onChange={(size) => set({ size }, "size")} format={pct} />}
+      </div>
+      {compact ? null : (
         <>
           <Slider label="Tamanho" value={l.size} min={0.04} max={1.2} onChange={(size) => set({ size }, "size")} format={pct} />
           <div className="ctl">

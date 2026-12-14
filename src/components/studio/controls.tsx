@@ -125,9 +125,9 @@ export function Section({ title, children, open = true, badge }: { title: string
   );
 }
 
-export function Step({ n, title, children }: { n: number; title: string; children: ReactNode }) {
+export function Step({ n, title, children, off }: { n: number; title: string; children: ReactNode; off?: boolean }) {
   return (
-    <section className="stepbox">
+    <section className="stepbox" data-off={off || undefined}>
       <h3 className="stepbox__title">
         <span>{n}</span>
         {title}
