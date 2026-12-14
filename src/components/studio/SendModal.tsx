@@ -1,6 +1,5 @@
 "use client";
 
-import { upload } from "@vercel/blob/client";
 import { useEffect, useState } from "react";
 import { PRINT_CM, PRINT_DPI, PRINT_PX, downloadBlob } from "@/lib/print";
 import { whatsappLink } from "@/lib/site";
@@ -51,11 +50,11 @@ export default function SendModal({
         setFiles({ art: artFile, mock: mockFile, artUrl, mockUrl });
         // sobe as imagens pra loja receber a foto da caneca pelo link da mensagem
         try {
-          const opts = { access: "public" as const, handleUploadUrl: "/api/pedido" };
-          await Promise.all([
-            upload(`pedidos/${id}/arte.png`, artFile, opts),
-            mockFile ? upload(`pedidos/${id}/previa.jpg`, mockFile, opts) : null,
-          ]);
+          const body = new FormData();
+          body.append("arte.png", artFile);
+          if (mockFile) body.append("previa.jpg", mockFile);
+          const res = await fetch(`/api/pedido/${id}`, { method: "POST", body });
+          if (!res.ok) throw new Error(`upload ${res.status}`);
           if (!alive) return;
           setLink(`${location.origin}/p/${id}`);
           setUp("ok");

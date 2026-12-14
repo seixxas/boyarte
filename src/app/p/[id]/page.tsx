@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { orderCode, orderFiles } from "@/lib/order";
 import { PRINT_CM, PRINT_DPI, PRINT_PX } from "@/lib/print";
@@ -8,6 +9,11 @@ type Props = { params: Promise<{ id: string }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
   const f = await orderFiles(id);
+  // o WhatsApp precisa do endereço completo da imagem pra mostrar a prévia
+  const h = await headers();
+  const host = h.get("x-forwarded-host") ?? h.get("host");
+  const proto = h.get("x-forwarded-proto")?.split(",")[0] ?? "https";
+  const base = host ? `${proto}://${host}` : "";
   const title = `Pedido ${orderCode(id)} · Canecas Boyarte`;
   const description = `Prévia da caneca e arte pronta pra imprimir (${PRINT_CM.w}×${PRINT_CM.h} cm).`;
   return {
@@ -17,7 +23,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     openGraph: {
       title,
       description,
-      images: f?.mock ? [{ url: f.mock, width: 1080, height: 1240, alt: "Prévia da caneca" }] : [],
+      images: f?.mock ? [{ url: base + f.mock, width: 1080, height: 1240, alt: "Prévia da caneca" }] : [],
     },
   };
 }
