@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Gera .next/standalone pra imagem Docker (Dokploy).
+  output: "standalone",
   images: {
     remotePatterns: [
       new URL("https://images.unsplash.com/**"),
