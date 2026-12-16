@@ -11,12 +11,15 @@ export default function Footer() {
         <a className="btn btn--cream btn--lg" href={whatsappLink("Oi! Quero fazer uma caneca personalizada.")} target="_blank" rel="noreferrer">
           Chamar no WhatsApp
         </a>
+        <a className="end__insta" href={SITE.instagram} target="_blank" rel="noreferrer">
+          Veja mais artes no Instagram <b>{SITE.instagramUser}</b>
+        </a>
         <Smiley className="end__smile" />
       </div>
       <div className="end__bar">
         <span>© {new Date().getFullYear()} {SITE.name}</span>
         <a href={SITE.instagram} target="_blank" rel="noreferrer">
-          Instagram
+          Instagram {SITE.instagramUser}
         </a>
         <span>feito com café ☕</span>
       </div>

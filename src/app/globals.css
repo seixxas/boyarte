@@ -984,6 +984,17 @@ button {
   bottom: 24%;
   animation: wobble 3s ease-in-out infinite;
 }
+.end__insta {
+  position: relative;
+  display: block;
+  width: fit-content;
+  margin: 22px auto 0;
+  font-size: 16px;
+}
+.end__insta b {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
 .end__bar {
   position: relative;
   display: flex;

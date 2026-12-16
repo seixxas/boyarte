@@ -4,7 +4,7 @@ import { Outlines } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
-import { PRINT_H, PRINT_W, readFonts, type Fonts } from "@/lib/designs";
+import { loadPrintFonts, PRINT_H, PRINT_W, readFonts, type Fonts } from "@/lib/designs";
 
 const R = 0.5;
 const H = 1.1;
@@ -41,7 +41,7 @@ export function usePrintTexture(
       texture.needsUpdate = true;
     };
     paint();
-    document.fonts?.ready.then(paint);
+    loadPrintFonts().then(paint);
     return () => {
       alive = false;
     };
