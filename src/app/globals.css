@@ -2772,3 +2772,22 @@ button {
     grid-template-columns: repeat(3, 1fr);
   }
 }
+
+/* celular: tira o que pesa na placa de vídeo e quase não se nota */
+@media (pointer: coarse), (max-width: 900px) {
+  .hero::after,
+  .end::after {
+    display: none;
+  }
+  .hero__orbit ellipse {
+    animation: none;
+  }
+  .modal {
+    backdrop-filter: none;
+  }
+}
+@media (pointer: coarse) and (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}

@@ -4,12 +4,15 @@ import { Outlines } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
+import { isLite } from "@/lib/device";
 import { loadPrintFonts, PRINT_H, PRINT_W, readFonts, type Fonts } from "@/lib/designs";
 
 const R = 0.5;
 const H = 1.1;
 const WALL = 0.045;
 const INK = "#0B0B2B";
+
+let fontsReady = false;
 
 /** Gera uma CanvasTexture e redesenha quando `deps` mudam (e quando as fontes carregam). */
 export function usePrintTexture(
@@ -25,7 +28,7 @@ export function usePrintTexture(
   const texture = useMemo(() => {
     const t = new THREE.CanvasTexture(canvas);
     t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 8;
+    t.anisotropy = isLite() ? 4 : 8;
     return t;
   }, [canvas]);
 
@@ -41,7 +44,11 @@ export function usePrintTexture(
       texture.needsUpdate = true;
     };
     paint();
-    loadPrintFonts().then(paint);
+    if (!fontsReady)
+      loadPrintFonts().then(() => {
+        fontsReady = true;
+        paint();
+      });
     return () => {
       alive = false;
     };
@@ -67,9 +74,11 @@ type MugProps = {
   highlight?: THREE.Texture;
   /** clique na arte, em fração da largura / altura */
   onPick?: (x: number, y: number) => void;
+  /** versão leve: verniz mais simples e contorno sem pulsar */
+  lite?: boolean;
 };
 
-export function MugModel({ body, handle, inside, texture, magic, revealed, wrap, printHeight = 0.86, highlight, onPick }: MugProps) {
+export function MugModel({ body, handle, inside, texture, magic, revealed, wrap, printHeight = 0.86, highlight, onPick, lite }: MugProps) {
   const glow = useRef<THREE.MeshBasicMaterial>(null);
   const cover = useRef<THREE.MeshPhysicalMaterial>(null);
 
@@ -91,33 +100,37 @@ export function MugModel({ body, handle, inside, texture, magic, revealed, wrap,
   }, [wrap, printHeight]);
 
   useFrame((state, dt) => {
-    if (glow.current) glow.current.opacity = 0.7 + Math.sin(state.clock.elapsedTime * 5) * 0.3;
+    if (glow.current && !lite) glow.current.opacity = 0.7 + Math.sin(state.clock.elapsedTime * 5) * 0.3;
+    if (glow.current && !lite) state.invalidate();
     if (!magic || !cover.current) return;
+    state.invalidate(); // a mágica aparece e some sozinha
     const t = state.clock.elapsedTime;
     const auto = Math.sin(t * 0.9) > 0.35 ? 0 : 1;
     const target = revealed ? 0 : auto;
     cover.current.opacity = THREE.MathUtils.damp(cover.current.opacity, target, 3, dt);
   });
 
-  const ceramic = { roughness: 0.28, clearcoat: 1, clearcoatRoughness: 0.15 };
+  // o verniz (clearcoat) calcula a luz duas vezes por pixel: no celular, um brilho simples resolve
+  const Glaze = (lite ? "meshStandardMaterial" : "meshPhysicalMaterial") as "meshPhysicalMaterial";
+  const ceramic = lite ? { roughness: 0.22 } : { roughness: 0.28, clearcoat: 1, clearcoatRoughness: 0.15 };
 
   return (
     <group>
-      <mesh geometry={geo.outer} castShadow>
-        <meshPhysicalMaterial color={body} {...ceramic} side={THREE.FrontSide} />
+      <mesh geometry={geo.outer}>
+        <Glaze color={body} {...ceramic} side={THREE.FrontSide} />
         <Outlines thickness={0.018} color={INK} />
       </mesh>
       <mesh geometry={geo.inner}>
-        <meshPhysicalMaterial color={inside} {...ceramic} side={THREE.BackSide} />
+        <Glaze color={inside} {...ceramic} side={THREE.BackSide} />
       </mesh>
       <mesh geometry={geo.rim} position={[0, H / 2, 0]} rotation={[Math.PI / 2, 0, 0]}>
-        <meshPhysicalMaterial color={body} {...ceramic} />
+        <Glaze color={body} {...ceramic} />
       </mesh>
       <mesh geometry={geo.disc} position={[0, -H / 2, 0]} rotation={[Math.PI / 2, 0, 0]}>
-        <meshPhysicalMaterial color={body} {...ceramic} />
+        <Glaze color={body} {...ceramic} />
       </mesh>
       <mesh geometry={geo.innerDisc} position={[0, -H / 2 + 0.06, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <meshPhysicalMaterial color={inside} {...ceramic} />
+        <Glaze color={inside} {...ceramic} />
       </mesh>
       <mesh
         geometry={geo.print}
@@ -131,11 +144,11 @@ export function MugModel({ body, handle, inside, texture, magic, revealed, wrap,
           })
         }
       >
-        <meshPhysicalMaterial map={texture} transparent {...ceramic} depthWrite={false} polygonOffset polygonOffsetFactor={-1} />
+        <Glaze map={texture} transparent {...ceramic} depthWrite={false} polygonOffset polygonOffsetFactor={-1} />
       </mesh>
       {magic && (
         <mesh name="cover" geometry={geo.cover}>
-          <meshPhysicalMaterial ref={cover} color={body} transparent opacity={1} {...ceramic} depthWrite={false} />
+          <Glaze ref={cover} color={body} transparent opacity={1} {...ceramic} depthWrite={false} />
         </mesh>
       )}
       {highlight && (
@@ -143,8 +156,8 @@ export function MugModel({ body, handle, inside, texture, magic, revealed, wrap,
           <meshBasicMaterial ref={glow} map={highlight} transparent depthWrite={false} toneMapped={false} />
         </mesh>
       )}
-      <mesh geometry={geo.handle} position={[R - 0.04, 0.02, 0]} rotation={[0, 0, -Math.PI * 0.575]} castShadow>
-        <meshPhysicalMaterial color={handle} {...ceramic} />
+      <mesh geometry={geo.handle} position={[R - 0.04, 0.02, 0]} rotation={[0, 0, -Math.PI * 0.575]}>
+        <Glaze color={handle} {...ceramic} />
         <Outlines thickness={0.018} color={INK} />
       </mesh>
     </group>

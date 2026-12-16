@@ -2,9 +2,10 @@
 
 import { AnimatePresence, motion, useMotionValue, useSpring, useTransform } from "motion/react";
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { DESIGNS } from "@/lib/designs";
 import { SITE, whatsappLink } from "@/lib/site";
+import { useInView, useNear } from "./three/useInView";
 import { Arrow, Cursor, Smiley, Sparkle } from "./Doodles";
 
 const HeroScene = dynamic(() => import("./three/HeroScene"), {
@@ -19,6 +20,9 @@ export default function Hero() {
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   const [cycle, setCycle] = useState(0);
+  const { ref, inView } = useInView<HTMLElement>();
+  const ready = useNear(ref);
+  const still = paused || !inView; // fora da tela não troca de caneca
   const design = DESIGNS[index];
 
   const go = useCallback((dir: number) => {
@@ -31,10 +35,10 @@ export default function Hero() {
   };
 
   useEffect(() => {
-    if (paused) return;
+    if (still) return;
     const t = setTimeout(() => go(1), AUTOPLAY_MS);
     return () => clearTimeout(t);
-  }, [paused, cycle, go]);
+  }, [still, cycle, go]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -46,7 +50,6 @@ export default function Hero() {
   }, [go]);
 
   // parallax do letreiro
-  const ref = useRef<HTMLElement>(null);
   const mx = useMotionValue(0);
   const my = useMotionValue(0);
   const sx = useSpring(mx, { stiffness: 60, damping: 18 });
@@ -100,7 +103,7 @@ export default function Hero() {
         <svg className="hero__orbit" viewBox="0 0 600 220" aria-hidden>
           <ellipse cx="300" cy="110" rx="290" ry="96" />
         </svg>
-        <HeroScene index={index} />
+        {ready ? <HeroScene index={index} /> : <div className="scene scene--loading" />}
         <div className="hero__hint">
           <Cursor className="hero__hint-icon" />
           arraste pra girar
@@ -167,7 +170,7 @@ export default function Hero() {
           >
             <span className="select__dot" />
             {d.tag}
-            {i === index && !paused && <span key={cycle} className="select__progress" style={{ animationDuration: `${AUTOPLAY_MS}ms` }} />}
+            {i === index && !still && <span key={cycle} className="select__progress" style={{ animationDuration: `${AUTOPLAY_MS}ms` }} />}
           </button>
         ))}
         <button className="select__arrow" onClick={() => go(1)} aria-label="Próxima">

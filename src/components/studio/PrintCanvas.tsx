@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useReducer, useRef, useState } from "react";
+import { isLite } from "@/lib/device";
 import { SIDE, type Design, type Layer } from "@/lib/editor/model";
 import { ensureFonts, renderDesign, type Boxes } from "@/lib/editor/render";
 import { PREVIEW_PX, PRINT_CM, SAFE_CM } from "@/lib/print";
@@ -52,7 +53,14 @@ export default function PrintCanvas({
   useEffect(() => {
     const c = canvas.current;
     if (!c) return;
+    // no celular a arte da tela é menor (a de impressão é sempre gerada à parte, em 300 dpi)
+    const k = isLite() ? 0.64 : 1;
+    if (c.width !== Math.round(W * k)) {
+      c.width = Math.round(W * k);
+      c.height = Math.round(H * k);
+    }
     const ctx = c.getContext("2d")!;
+    ctx.setTransform(c.width / W, 0, 0, c.height / H, 0, 0);
     onRender(c, renderDesign(ctx, W, H, design, { preview: true, onAsset: bump }));
     let alive = true;
     ensureFonts(design.layers).then((changed) => {

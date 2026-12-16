@@ -1,13 +1,15 @@
 "use client";
 
-import { ContactShadows, Environment, Lightformer } from "@react-three/drei";
-import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { Environment, Lightformer } from "@react-three/drei";
+import { Canvas, invalidate, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
+import { isLite } from "@/lib/device";
 import { SIDE, type MugConfig } from "@/lib/editor/model";
 import type { Box } from "@/lib/editor/render";
-import { MUG_CM, PRINT_CM, WRAP_FRACTION } from "@/lib/print";
+import { MUG_CM, PREVIEW_PX, PRINT_CM, WRAP_FRACTION } from "@/lib/print";
 import { MugModel } from "./Mug";
+import { FrameWatch, SoftShadow, useDpr } from "./quality";
 import { useInView } from "./useInView";
 
 const PRINT_HEIGHT = PRINT_CM.h / MUG_CM.height;
@@ -34,8 +36,11 @@ function mugColors(m: MugConfig) {
   return { body: "#FFFFFF", handle: "#FFFFFF", inside: "#FFFFFF", magic: false };
 }
 
-/** Caneca que descansa de frente, gira ao arrastar e vai sozinha até um ponto da arte. */
-function createTurntable(setGrabbing: (on: boolean) => void) {
+/**
+ * Caneca que descansa de frente, gira ao arrastar e vai sozinha até um ponto da arte.
+ * `lite`: não fica balançando parada, então nada é desenhado até alguém mexer.
+ */
+function createTurntable(setGrabbing: (on: boolean) => void, lite: boolean) {
   let rot = REST - 0.9;
   let goal = REST;
   let sway = true;
@@ -47,12 +52,14 @@ function createTurntable(setGrabbing: (on: boolean) => void) {
     const d = (e.clientX - drag.x) * 0.012;
     rot += d;
     goal = rot;
+    invalidate();
     drag = { x: e.clientX, t: now, v: (d * 1000) / Math.max(now - drag.t, 1) };
   };
   const up = () => {
     if (drag) goal = rot + THREE.MathUtils.clamp(drag.v * 0.18, -1.2, 1.2);
     drag = null;
     setGrabbing(false);
+    invalidate();
     window.removeEventListener("pointermove", move);
     window.removeEventListener("pointerup", up);
     window.removeEventListener("pointercancel", up);
@@ -70,30 +77,35 @@ function createTurntable(setGrabbing: (on: boolean) => void) {
     focus(x: number) {
       sway = false;
       goal = nearest(angleOf(x), goal);
+      invalidate();
     },
     front() {
       sway = true;
       goal = nearest(REST, goal);
+      invalidate();
     },
     nudge(d: number) {
       sway = false;
       goal += d;
+      invalidate();
     },
+    /** ainda tem movimento pra desenhar? */
+    moving: () => (sway && !lite) || Math.abs(goal - rot) > 0.001,
     step(dt: number, time: number) {
-      if (!drag) rot = THREE.MathUtils.damp(rot, goal + (sway ? Math.sin(time * 0.9) * 0.14 : 0), 5, dt);
+      if (!drag) rot = THREE.MathUtils.damp(rot, goal + (sway && !lite ? Math.sin(time * 0.9) * 0.14 : 0), 5, dt);
       return rot;
     },
   };
 }
 
 /** contorno do item que está sendo editado, desenhado por cima da arte */
-function drawHighlight(c: HTMLCanvasElement, b: Box | null) {
+function drawHighlight(c: HTMLCanvasElement, b: Box | null, W: number, H: number) {
   const ctx = c.getContext("2d")!;
-  const { width: W, height: H } = c;
-  ctx.clearRect(0, 0, W, H);
+  ctx.clearRect(0, 0, c.width, c.height);
   if (!b) return;
   const whole = b.w > W * 0.9;
   ctx.save();
+  ctx.scale(c.width / W, c.height / H);
   ctx.translate(whole ? W / 2 : b.cx, whole ? H / 2 : b.cy);
   if (!whole) ctx.rotate(b.rot);
   // só os cantos, pra não passar por cima do que está em volta
@@ -127,7 +139,9 @@ function StudioMug({
   onPick,
   onShot,
   onAngle,
+  lite,
 }: {
+  lite: boolean;
   art: HTMLCanvasElement;
   version: number;
   mug: MugConfig;
@@ -152,6 +166,9 @@ function StudioMug({
       if (cover) cover.visible = false;
       camera.position.copy(SHOT_CAMERA);
       camera.lookAt(0, 0, 0);
+      // foto sempre nítida, mesmo se a tela estiver em qualidade menor
+      const ratio = gl.getPixelRatio();
+      gl.setPixelRatio(Math.max(ratio, Math.min(4, 1300 / gl.domElement.clientWidth)));
       gl.render(scene, camera);
       const out = document.createElement("canvas");
       out.width = gl.domElement.width;
@@ -162,6 +179,8 @@ function StudioMug({
       if (cover) cover.visible = true;
       camera.position.copy(keep.pos);
       camera.quaternion.copy(keep.quat);
+      gl.setPixelRatio(ratio);
+      gl.render(scene, camera);
       return out;
     });
   }, [gl, scene, camera, onShot]);
@@ -169,35 +188,43 @@ function StudioMug({
   const texture = useMemo(() => {
     const t = new THREE.CanvasTexture(art);
     t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 16;
+    t.anisotropy = lite ? 4 : 16;
+    if (lite) {
+      t.generateMipmaps = false;
+      t.minFilter = THREE.LinearFilter;
+    }
     return t;
-  }, [art]);
+  }, [art, lite]);
   useEffect(() => {
     // three.js exige mutar a textura pra subir o canvas novo pra GPU
     // eslint-disable-next-line react-hooks/immutability
     texture.needsUpdate = true;
+    invalidate();
   }, [texture, version]);
   useEffect(() => () => texture.dispose(), [texture]);
 
   const mark = useMemo(() => {
     const c = document.createElement("canvas");
-    c.width = art.width;
-    c.height = art.height;
+    c.width = PREVIEW_PX.w / 2;
+    c.height = PREVIEW_PX.h / 2;
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 16;
+    t.anisotropy = lite ? 4 : 16;
     return { canvas: c, texture: t };
-  }, [art]);
+  }, [lite]);
   useEffect(() => {
-    drawHighlight(mark.canvas, highlight);
+    if (!highlight) return;
+    drawHighlight(mark.canvas, highlight, PREVIEW_PX.w, PREVIEW_PX.h);
     // eslint-disable-next-line react-hooks/immutability
     mark.texture.needsUpdate = true;
+    invalidate();
   }, [mark, highlight]);
   useEffect(() => () => mark.texture.dispose(), [mark]);
 
-  useFrame(({ clock }, dt) => {
+  useFrame((state, dt) => {
     if (!turn.current) return;
-    const r = table.step(Math.min(dt, 0.1), clock.elapsedTime);
+    const r = table.step(Math.min(dt, 0.1), state.clock.elapsedTime);
+    if (table.moving()) state.invalidate();
     turn.current.rotation.y = r;
     onAngle?.(0.5 + (FRONT - nearest(r, FRONT)) / ARC);
   });
@@ -207,7 +234,8 @@ function StudioMug({
       <MugModel
         {...c}
         texture={texture}
-        highlight={mark.texture}
+        lite={lite}
+        highlight={highlight ? mark.texture : undefined}
         revealed={revealed}
         wrap={WRAP_FRACTION}
         printHeight={PRINT_HEIGHT}
@@ -248,7 +276,9 @@ export default function StudioScene({
   onAngle?: (x: number) => void;
 }) {
   const [grabbing, setGrabbing] = useState(false);
-  const [table] = useState(() => createTurntable(setGrabbing));
+  const [lite] = useState(isLite);
+  const { dpr, drop } = useDpr();
+  const [table] = useState(() => createTurntable(setGrabbing, lite));
   const { ref: viewRef, inView } = useInView<HTMLDivElement>();
   const [hover, setHover] = useState(false);
 
@@ -269,14 +299,15 @@ export default function StudioScene({
       >
         <Canvas
           flat
-          frameloop={inView ? "always" : "never"}
+          frameloop={inView ? "demand" : "never"}
           camera={{ position: [0, 0.48, 2.8], fov: 34 }}
-          dpr={[1, 2]}
-          gl={{ alpha: true, antialias: true, preserveDrawingBuffer: true }}
+          dpr={dpr}
+          gl={{ alpha: true, antialias: true }}
         >
+          <FrameWatch onSlow={drop} />
           <ambientLight intensity={2.4} />
           <directionalLight position={[2.5, 4, 4]} intensity={1.1} />
-          <Environment resolution={256}>
+          <Environment resolution={lite ? 64 : 256}>
             <Lightformer form="rect" intensity={1.6} position={[0, 4, 2]} scale={[6, 1.5, 1]} />
             <Lightformer form="rect" intensity={1.4} position={[-4, 1, 1]} scale={[0.6, 4, 1]} />
           </Environment>
@@ -291,9 +322,10 @@ export default function StudioScene({
               onPick={onPick}
               onShot={onShot}
               onAngle={onAngle}
+              lite={lite}
             />
           )}
-          <ContactShadows position={[0, -0.58, 0]} opacity={0.4} scale={4} blur={2.2} far={2} color="#000033" />
+          <SoftShadow y={-0.58} opacity={0.4} />
         </Canvas>
       </div>
       <button type="button" className="turn turn--l" onClick={() => table.nudge(Math.PI / 4)} aria-label="Virar a caneca pra ver o lado esquerdo">

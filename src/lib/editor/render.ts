@@ -57,12 +57,42 @@ export function getImage(src: string, onLoad?: () => void) {
   return img.complete && img.naturalWidth ? img : null;
 }
 
+/** lado maior da cópia reduzida que o editor usa (a foto original só entra no arquivo de impressão) */
+const PREVIEW_SIDE = 1400;
+const previews = new Map<string, HTMLCanvasElement>();
+
+function makePreview(src: string, img: HTMLImageElement) {
+  const k = PREVIEW_SIDE / Math.max(img.naturalWidth, img.naturalHeight);
+  if (k >= 1) return null;
+  const c = document.createElement("canvas");
+  c.width = Math.round(img.naturalWidth * k);
+  c.height = Math.round(img.naturalHeight * k);
+  const ctx = c.getContext("2d")!;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(img, 0, 0, c.width, c.height);
+  previews.set(src, c);
+  images.delete(src); // solta a original da memória
+  return c;
+}
+
+function getPreview(src: string, onLoad?: () => void) {
+  const ready = previews.get(src);
+  if (ready) return ready;
+  const img = getImage(src, onLoad);
+  return img && (makePreview(src, img) ?? img);
+}
+
+/** depois de gerar o arquivo de impressão, solta as fotos originais da memória */
+export function releaseOriginals() {
+  for (const src of previews.keys()) images.delete(src);
+}
+
 export function loadImageFile(file: File) {
   return new Promise<{ src: string; natW: number; natH: number }>((res, rej) => {
     const src = URL.createObjectURL(file);
     const img = new Image();
     img.onload = () => {
-      images.set(src, img);
+      if (!makePreview(src, img)) images.set(src, img);
       res({ src, natW: img.naturalWidth, natH: img.naturalHeight });
     };
     img.onerror = () => rej(new Error("imagem inválida"));
@@ -180,7 +210,7 @@ function drawText(ctx: CanvasRenderingContext2D, W: number, H: number, l: TextLa
 
   const depth = (l.depth ?? 0) * size;
   const paint = (fn: (dx: number, dy: number, mode: "shadow" | "stroke" | "fill") => void) => {
-    const step = Math.max(size * 0.015, 1);
+    const step = Math.max(size * 0.03, 1);
     if (l.halo) {
       ctx.strokeStyle = l.halo;
       ctx.lineWidth = stroke * 4.6;
@@ -377,7 +407,9 @@ function drawImage(ctx: CanvasRenderingContext2D, W: number, H: number, l: Image
   const cx = l.x * W;
   const cy = l.y * H;
   const rot = (l.rotation * Math.PI) / 180;
-  const img = l.src ? getImage(l.src, onAsset) : null;
+  const img = l.src ? (preview ? getPreview(l.src, onAsset) : getImage(l.src, onAsset)) : null;
+  const iw = img ? (img instanceof HTMLImageElement ? img.naturalWidth : img.width) : 0;
+  const ih = img ? (img instanceof HTMLImageElement ? img.naturalHeight : img.height) : 0;
   const bw = l.border * H;
 
   ctx.save();
@@ -389,9 +421,9 @@ function drawImage(ctx: CanvasRenderingContext2D, W: number, H: number, l: Image
     ctx.save();
     clipFor(ctx, l, w, h);
     ctx.clip();
-    const scale = Math.max(w / img.naturalWidth, h / img.naturalHeight) * l.zoom;
-    const dw = img.naturalWidth * scale;
-    const dh = img.naturalHeight * scale;
+    const scale = Math.max(w / iw, h / ih) * l.zoom;
+    const dw = iw * scale;
+    const dh = ih * scale;
     const ox = (l.panX * (dw - w)) / 2;
     const oy = (l.panY * (dh - h)) / 2;
     if (l.flipX) ctx.scale(-1, 1);

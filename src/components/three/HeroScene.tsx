@@ -1,15 +1,17 @@
 "use client";
 
-import { ContactShadows, Environment, Float, Lightformer } from "@react-three/drei";
+import { Environment, Float, Lightformer } from "@react-three/drei";
 import { Canvas, useFrame } from "@react-three/fiber";
 import gsap from "gsap";
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
+import { isLite } from "@/lib/device";
 import { DESIGNS } from "@/lib/designs";
 import { MugModel, usePrintTexture, useSpin } from "./Mug";
+import { FrameWatch, SoftShadow, useDpr } from "./quality";
 import { useInView } from "./useInView";
 
-function Stage({ index, revealed, spin }: { index: number; revealed: boolean; spin: ReturnType<typeof useSpin>["api"] }) {
+function Stage({ index, revealed, spin, lite }: { lite: boolean; index: number; revealed: boolean; spin: ReturnType<typeof useSpin>["api"] }) {
   const squash = useRef<THREE.Group>(null);
   const turn = useRef<THREE.Group>(null);
   const [shown, setShown] = useState(index);
@@ -45,7 +47,7 @@ function Stage({ index, revealed, spin }: { index: number; revealed: boolean; sp
   return (
     <group ref={squash} position={[0, 0, 0]}>
       <group ref={turn} rotation={[0.12, 0, 0]}>
-        <MugModel body={design.body} handle={design.handle} inside={design.inside} texture={texture} magic={design.magic} revealed={revealed} />
+        <MugModel body={design.body} handle={design.handle} inside={design.inside} texture={texture} magic={design.magic} revealed={revealed} lite={lite} />
       </group>
     </group>
   );
@@ -55,6 +57,8 @@ export default function HeroScene({ index }: { index: number }) {
   const spin = useSpin(0.5);
   const { ref: viewRef, inView } = useInView<HTMLDivElement>();
   const [revealed, setRevealed] = useState(false);
+  const [lite] = useState(isLite);
+  const { dpr, drop } = useDpr();
 
   return (
     <div
@@ -65,21 +69,22 @@ export default function HeroScene({ index }: { index: number }) {
       onPointerEnter={() => setRevealed(true)}
       onPointerLeave={() => setRevealed(false)}
     >
-      <Canvas flat frameloop={inView ? "always" : "never"} camera={{ position: [0, 0.55, 3.6], fov: 34 }} dpr={[1, 2]} gl={{ alpha: true, antialias: true }} shadows>
+      <Canvas flat frameloop={inView ? "always" : "never"} camera={{ position: [0, 0.55, 3.6], fov: 34 }} dpr={dpr} gl={{ alpha: true, antialias: true }}>
+        <FrameWatch onSlow={drop} />
         <ambientLight intensity={1.7} />
-        <directionalLight position={[3, 4, 3]} intensity={1.2} castShadow />
+        <directionalLight position={[3, 4, 3]} intensity={1.2} />
         <directionalLight position={[-4, 1, -2]} intensity={1.2} color="#FC3B7F" />
-        <Environment resolution={256}>
+        <Environment resolution={lite ? 64 : 256}>
           <Lightformer form="rect" intensity={1.8} position={[0, 3, 3]} scale={[6, 2, 1]} />
           <Lightformer form="rect" intensity={1} color="#FC3B7F" position={[-4, 0, 1]} rotation-y={Math.PI / 2} scale={[4, 4, 1]} />
           <Lightformer form="ring" intensity={2} color="#FEF1CF" position={[3, 1, 2]} scale={2} />
         </Environment>
         <Float speed={2.2} rotationIntensity={0.25} floatIntensity={0.6} floatingRange={[-0.06, 0.06]}>
           <group position={[0, 0.05, 0]}>
-            <Stage index={index} revealed={revealed} spin={spin.api} />
+            <Stage index={index} revealed={revealed} spin={spin.api} lite={lite} />
           </group>
         </Float>
-        <ContactShadows position={[0, -0.72, 0]} opacity={0.45} scale={4} blur={2.6} far={2} color="#000033" />
+        <SoftShadow y={-0.72} opacity={0.45} />
       </Canvas>
     </div>
   );

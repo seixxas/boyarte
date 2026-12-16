@@ -2,7 +2,7 @@
 
 import { motion } from "motion/react";
 import dynamic from "next/dynamic";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useDeferredValue, useRef, useState } from "react";
 import {
   layerLabel,
   longestLine,
@@ -16,8 +16,9 @@ import {
   type Layer,
   type MugConfig,
 } from "@/lib/editor/model";
-import { ensureFonts, getImage, loadImageFile, renderDesign, type Boxes } from "@/lib/editor/render";
+import { ensureFonts, getImage, loadImageFile, releaseOriginals, renderDesign, type Boxes } from "@/lib/editor/render";
 import { useHistory } from "@/lib/editor/useHistory";
+import { useNear } from "../three/useInView";
 import type { MugShot } from "../three/StudioScene";
 import { canvasToBlob, dpiQuality, effectiveDpi, PREVIEW_PX, PRINT_CM, PRINT_PX, SAFE_CM, withDpi } from "@/lib/print";
 import { COLORS } from "@/lib/site";
@@ -63,15 +64,18 @@ export default function Editor() {
     return { ...d, layers: d.layers.map((l, i) => ({ ...l, id: `inicio-${i}` })) };
   });
   const design = h.state;
+  // digitando rápido num celular lento, a arte pula etapas em vez de travar o teclado
+  const drawn = useDeferredValue(design);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>("simples");
   const [tab, setTab] = useState<Tab>("modelo");
   const [view, setView] = useState<"caneca" | "arte">("caneca");
   const dockRef = useRef<HTMLDivElement>(null);
+  const near = useNear(dockRef, "700px");
   const controlsRef = useRef<HTMLDivElement>(null);
   const [mug, setMug] = useState<MugConfig>({ type: "colorida", color: COLORS.pink });
   const [order, setOrder] = useState<Order>({ name: "", qty: 1, notes: "" });
-  const [art, setArt] = useState<{ canvas: HTMLCanvasElement | null; version: number; boxes: Boxes }>({ canvas: null, version: 0, boxes: new Map() });
+  const [art, setArt] = useState<{ canvas: HTMLCanvasElement | null; version: number; boxes: Boxes; of: Design }>({ canvas: null, version: 0, boxes: new Map(), of: design });
   const [guides, setGuides] = useState(true);
   const [zoom, setZoom] = useState(1);
   const [sending, setSending] = useState<string | null>(null);
@@ -117,8 +121,11 @@ export default function Editor() {
   /** digitou um texto comprido: diminui a letra pra caber na frente da caneca */
   const fitTyped = (id: string, patch: Partial<Layer>): Partial<Layer> => {
     const l = design.layers.find((x) => x.id === id);
-    const w = art.boxes.get(id)?.w;
-    if (l?.type !== "text" || !w || !("text" in patch) || !patch.text || !l.text.trim()) return patch;
+    // a arte desenhada pode estar uma ou duas letras atrás do que já foi digitado
+    const was = art.of.layers.find((x) => x.id === id);
+    const measured = art.boxes.get(id)?.w;
+    if (l?.type !== "text" || was?.type !== "text" || !measured || !("text" in patch) || !patch.text || !l.text.trim() || !was.text.trim()) return patch;
+    const w = (measured * longestLine(l.text) * l.size) / (longestLine(was.text) * was.size);
     const limit = Math.max(w, PREVIEW_PX.w * (Math.abs(l.x - SIDE) > 0.05 ? 0.18 : 0.36));
     const next = (w * longestLine(patch.text)) / longestLine(l.text);
     return next > limit ? { ...patch, size: (l.size * limit) / next } : patch;
@@ -228,6 +235,7 @@ export default function Editor() {
       ),
     );
     renderDesign(c.getContext("2d")!, c.width, c.height, design, { preview: false });
+    releaseOriginals();
     return withDpi(await canvasToBlob(c));
   };
 
@@ -362,7 +370,7 @@ export default function Editor() {
             </div>
           </div>
           <motion.div className="studio__stage" initial={{ rotate: -1.5 }} whileInView={{ rotate: 1 }} transition={{ type: "spring", stiffness: 60 }}>
-            <StudioScene
+            {near ? <StudioScene
               art={art.canvas}
               version={art.version}
               mug={mug}
@@ -371,7 +379,7 @@ export default function Editor() {
               onPick={(x, y) => select(pickLayer(design, art.boxes, x * PREVIEW_PX.w, y * PREVIEW_PX.h, 8)?.id ?? null)}
               onShot={onShot}
               onAngle={onAngle}
-            />
+            /> : <div className="scene scene--loading" />}
             <span className="sticker sticker--tilt">ao vivo</span>
             {selected && !selected.hidden ? (
               <div className="editing">
@@ -419,12 +427,12 @@ export default function Editor() {
               </div>
             </div>
             <PrintCanvas
-              design={design}
+              design={drawn}
               boxes={art.boxes}
               selectedId={selectedId}
               onSelect={select}
               onLayer={(id, patch, key) => api.updateLayer(id, patch, key)}
-              onRender={(canvas, boxes) => setArt((a) => ({ canvas, boxes, version: a.version + 1 }))}
+              onRender={(canvas, boxes) => setArt((a) => ({ canvas, boxes, of: drawn, version: a.version + 1 }))}
               onEditText={editText}
               onKey={onKey}
               guides={guides}
