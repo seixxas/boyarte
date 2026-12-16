@@ -73,6 +73,12 @@ export type TextLayer = LayerBase & {
   shadow: number;
   /** -100 (sorriso) .. 100 (arco) */
   curve: number;
+  /** volume pra baixo, na cor do contorno (fração do tamanho da letra) */
+  depth?: number;
+  /** segundo contorno, por fora */
+  halo?: string;
+  /** cor da plaquinha atrás do texto */
+  plate?: string;
 };
 
 export type ImageShape = "original" | "arredondada" | "quadrado" | "circulo" | "coracao" | "estrela";
@@ -99,11 +105,13 @@ export type ImageLayer = LayerBase & {
   borderColor: string;
 };
 
-export type ShapeKind = "estrela" | "brilho" | "coracao" | "pata" | "circulo" | "raio";
+export type ShapeKind = "explosao" | "estrela" | "brilho" | "coracao" | "pata" | "circulo" | "raio";
 export type ShapeLayer = LayerBase & {
   type: "shape";
   shape: ShapeKind;
   size: number;
+  /** altura / largura (padrão 1) */
+  ratio?: number;
   color: string;
   strokeColor: string;
   strokeWidth: number;
@@ -126,7 +134,15 @@ export type Background = {
 export type MugType = "branca" | "colorida" | "magica";
 export type MugConfig = { type: MugType; color: string };
 
-export type Design = { background: Background; layers: Layer[] };
+/** `repeat`: cada item sai também do outro lado da caneca (MIRROR pra esquerda) */
+export type Design = { background: Background; layers: Layer[]; repeat: boolean };
+
+/** x do desenho que se vê segurando a caneca com a alça à direita */
+export const SIDE = 0.78;
+/** distância até o mesmo ponto do outro lado da caneca (alça à esquerda) */
+export const MIRROR = SIDE * 2 - 1;
+/** foto que já dá a volta toda não se repete */
+export const repeats = (d: Design, l: Layer) => d.repeat && !(l.type === "image" && l.w > 1.7);
 
 /* ---------- opções de UI ---------- */
 
@@ -161,6 +177,7 @@ export const IMAGE_FILTERS: { id: ImageFilter; label: string }[] = [
 
 export const SHAPES: { id: ShapeKind; label: string; glyph: string }[] = [
   { id: "estrela", label: "Estrela", glyph: "★" },
+  { id: "explosao", label: "Explosão", glyph: "✹" },
   { id: "brilho", label: "Brilho", glyph: "✦" },
   { id: "coracao", label: "Coração", glyph: "♥" },
   { id: "pata", label: "Patinha", glyph: "🐾" },
@@ -196,7 +213,7 @@ export function newText(p: Partial<TextLayer> = {}): TextLayer {
   return {
     id: uid(),
     type: "text",
-    x: 0.5,
+    x: SIDE,
     y: 0.5,
     rotation: 0,
     opacity: 1,
@@ -223,7 +240,7 @@ export function newImage(p: Partial<ImageLayer> = {}): ImageLayer {
   return {
     id: uid(),
     type: "image",
-    x: 0.5,
+    x: SIDE,
     y: 0.5,
     rotation: 0,
     opacity: 1,
@@ -247,7 +264,7 @@ export function newShape(p: Partial<ShapeLayer> = {}): ShapeLayer {
   return {
     id: uid(),
     type: "shape",
-    x: 0.5,
+    x: SIDE,
     y: 0.5,
     rotation: 0,
     opacity: 1,
@@ -288,23 +305,50 @@ export const FULL_BLEED = { x: 0.5, y: 0.5, rotation: 0, w: 20 / 7, boxRatio: 7 
 export type Template = { id: string; name: string; make: () => Design };
 
 const C = COLORS;
+const YELLOW = "#FFC93C";
 
+/** distância do centro do desenho (em alturas da arte) → x */
+const at = (u: number) => SIDE + (u * 7) / 20;
+/** meio da arte, do lado oposto à alça: enfeite que liga os dois desenhos */
+const gap = (...l: Partial<ShapeLayer>[]) => l.map((p) => newShape({ x: 0.5, size: 0.2, ...p }));
+
+/* o desenho principal cabe em ~1,1 altura em volta de SIDE: é o que se vê de frente, com a alça do lado */
 export const TEMPLATES: Template[] = [
   {
     id: "nome",
     name: "Nome gigante",
     make: () => ({
-      background: bg({ kind: "estampa", color: C.cream, pattern: "bolinhas", patternColor: "#F8B4D0", patternOpacity: 0.55 }),
+      repeat: true,
+      background: bg({ color: C.white }),
       layers: [
-        newShape({ x: 0.17, y: 0.3, size: 0.28, shape: "brilho", color: "#FFC93C", strokeColor: C.cobalt, strokeWidth: 0.06 }),
-        newShape({ x: 0.83, y: 0.7, size: 0.28, shape: "brilho", color: "#FFC93C", strokeColor: C.cobalt, strokeWidth: 0.06 }),
-        newShape({ x: 0.2, y: 0.76, size: 0.17, shape: "coracao", color: C.pink, rotation: -14 }),
-        newShape({ x: 0.8, y: 0.24, size: 0.17, shape: "coracao", color: C.pink, rotation: 14 }),
-        newShape({ x: 0.08, y: 0.5, size: 0.2, shape: "estrela", color: C.cobalt, rotation: -10 }),
-        newShape({ x: 0.92, y: 0.5, size: 0.2, shape: "estrela", color: C.cobalt, rotation: 10 }),
-        newText({ slot: "t2", text: "a caneca da", font: "pacifico", size: 0.15, y: 0.15, color: C.cobalt, strokeColor: C.cream, strokeWidth: 0.16 }),
-        newText({ slot: "t1", text: "ANA", font: "fat", size: 0.54, y: 0.53, color: C.pink, strokeColor: C.cobalt, strokeWidth: 0.09, shadowColor: C.cobalt, shadow: 0.05 }),
-        newText({ slot: "t3", text: "NÃO PEGUE!", font: "display", size: 0.085, y: 0.9, color: C.cream, strokeColor: C.cobalt, strokeWidth: 0.3 }),
+        ...gap(
+          { y: 0.22, shape: "brilho", color: C.pink },
+          { y: 0.5, shape: "coracao", color: C.cobalt, size: 0.17 },
+          { y: 0.78, shape: "brilho", color: YELLOW },
+        ),
+        newShape({ y: 0.5, size: 1.14, ratio: 0.8, shape: "explosao", color: YELLOW }),
+        newText({ slot: "t1", text: "ANA", font: "fat", size: 0.4, y: 0.49, color: C.pink, strokeColor: C.cobalt, strokeWidth: 0.065, depth: 0.09, halo: C.cream }),
+        newText({ slot: "t2", text: "A CANECA DA", font: "display", size: 0.062, y: 0.2, color: C.cream, plate: C.cobalt, rotation: -2 }),
+        newText({ slot: "t3", text: "NÃO PEGUE!", font: "display", size: 0.062, y: 0.81, color: C.cream, plate: C.pink, rotation: 2 }),
+      ],
+    }),
+  },
+  {
+    id: "voce-eu",
+    name: "Você + eu",
+    make: () => ({
+      repeat: true,
+      background: bg({ color: C.white }),
+      layers: [
+        ...gap(
+          { y: 0.2, shape: "coracao", color: "#F8B4D0", rotation: -14 },
+          { y: 0.5, shape: "coracao", color: C.pink, size: 0.26 },
+          { y: 0.8, shape: "coracao", color: C.cobalt, rotation: 14 },
+        ),
+        newShape({ y: 0.5, size: 1.12, shape: "coracao", color: C.pink, strokeColor: C.cobalt, strokeWidth: 0.014 }),
+        newText({ slot: "t1", text: "VOCÊ", font: "fat", size: 0.2, y: 0.36, color: C.cream, strokeColor: C.cobalt, strokeWidth: 0.07, depth: 0.08 }),
+        newText({ slot: "t2", text: "+ EU", font: "fat", size: 0.19, y: 0.58, color: YELLOW, strokeColor: C.cobalt, strokeWidth: 0.07, depth: 0.08 }),
+        newText({ slot: "t3", text: "desde sempre", font: "pacifico", size: 0.075, y: 0.88, color: C.cream, plate: C.cobalt }),
       ],
     }),
   },
@@ -312,16 +356,63 @@ export const TEMPLATES: Template[] = [
     id: "foto-nome",
     name: "Foto + nome",
     make: () => ({
+      repeat: true,
       background: bg({ kind: "degrade", color: C.pink, color2: "#FF7A2F", angle: 30 }),
       layers: [
-        newShape({ x: 0.375, y: 0.5, size: 0.8, shape: "circulo", color: "#FFC93C" }),
-        newImage({ slot: "f1", x: 0.375, y: 0.5, w: 0.7, shape: "circulo", border: 0.03, borderColor: C.cream }),
-        newShape({ x: 0.55, y: 0.16, size: 0.16, shape: "brilho", color: C.cream }),
-        newShape({ x: 0.82, y: 0.22, size: 0.16, shape: "brilho", color: "#FFC93C" }),
-        newShape({ x: 0.12, y: 0.24, size: 0.16, shape: "coracao", color: C.cream, rotation: -12 }),
-        newShape({ x: 0.12, y: 0.76, size: 0.12, shape: "brilho", color: C.cream }),
-        newText({ slot: "t1", text: "Ana", font: "pacifico", size: 0.3, x: 0.625, y: 0.47, color: C.cream, shadowColor: C.cobalt, shadow: 0.05 }),
-        newText({ slot: "t2", text: "2026", font: "display", size: 0.1, x: 0.625, y: 0.8, color: C.cream, strokeColor: C.cobalt, strokeWidth: 0.3 }),
+        ...gap({ y: 0.2, shape: "coracao", color: C.cream }, { y: 0.5, shape: "brilho", color: YELLOW }, { y: 0.8, shape: "coracao", color: C.cream }),
+        newShape({ y: 0.42, size: 0.86, ratio: 0.94, shape: "explosao", color: YELLOW }),
+        newImage({ slot: "f1", y: 0.42, w: 0.62, shape: "circulo", border: 0.03, borderColor: C.cream }),
+        newText({ slot: "t1", text: "Ana", font: "pacifico", size: 0.23, y: 0.78, color: C.cream, strokeColor: C.cobalt, strokeWidth: 0.08, depth: 0.06 }),
+        newText({ slot: "t2", text: "MELHOR DO MUNDO", font: "display", size: 0.05, y: 0.945, color: C.cream }),
+      ],
+    }),
+  },
+  {
+    id: "casal",
+    name: "Casal",
+    make: () => ({
+      repeat: true,
+      background: bg({ kind: "estampa", color: "#FFE3EC", pattern: "coracoes", patternColor: "#FFC9DB" }),
+      layers: [
+        ...gap({ y: 0.5, shape: "coracao", color: C.pink, size: 0.26 }),
+        newShape({ x: at(-0.25), y: 0.4, size: 0.58, shape: "circulo", color: YELLOW }),
+        newShape({ x: at(0.25), y: 0.4, size: 0.58, shape: "circulo", color: C.pink }),
+        newImage({ slot: "f1", x: at(-0.25), y: 0.4, w: 0.5, shape: "circulo", border: 0.022, borderColor: C.cream }),
+        newImage({ slot: "f2", x: at(0.25), y: 0.4, w: 0.5, shape: "circulo", border: 0.022, borderColor: C.cream }),
+        newShape({ y: 0.58, size: 0.22, shape: "coracao", color: C.pink, strokeColor: C.cream, strokeWidth: 0.09 }),
+        newText({ slot: "t1", text: "Ana + Léo", font: "pacifico", size: 0.14, y: 0.84, color: C.cream, plate: C.cobalt }),
+      ],
+    }),
+  },
+  {
+    id: "pet",
+    name: "Pet",
+    make: () => ({
+      repeat: true,
+      background: bg({ kind: "estampa", color: YELLOW, pattern: "patas", patternColor: "#FFDB7D" }),
+      layers: [
+        ...gap({ y: 0.28, shape: "pata", color: C.cobalt, rotation: -14 }, { y: 0.72, shape: "pata", color: C.pink, rotation: 14 }),
+        newShape({ y: 0.43, size: 0.94, shape: "coracao", color: C.pink }),
+        newImage({ slot: "f1", y: 0.43, w: 0.78, shape: "coracao", border: 0.03, borderColor: C.cream }),
+        newText({ slot: "t1", text: "Thor", font: "fat", size: 0.24, y: 0.76, color: C.cream, strokeColor: C.cobalt, strokeWidth: 0.09, depth: 0.08 }),
+        newText({ slot: "t2", text: "O DONO DA CASA", font: "display", size: 0.05, y: 0.935, color: C.cream, plate: C.cobalt }),
+      ],
+    }),
+  },
+  {
+    id: "surpresa",
+    name: "Explosão",
+    make: () => ({
+      repeat: true,
+      background: bg({ kind: "degrade", color: C.cobalt, color2: C.pink, angle: 0 }),
+      layers: [
+        ...gap({ y: 0.22, shape: "brilho", color: C.cream }, { y: 0.5, shape: "coracao", color: YELLOW }, { y: 0.78, shape: "brilho", color: C.white }),
+        newShape({ y: 0.53, size: 1.14, ratio: 0.78, shape: "explosao", color: C.ink }),
+        newShape({ y: 0.5, size: 1.12, ratio: 0.78, shape: "explosao", color: YELLOW }),
+        newShape({ y: 0.5, size: 0.96, ratio: 0.78, shape: "explosao", color: C.cream }),
+        newText({ slot: "t1", text: "SURPRESA!", font: "fat", size: 0.175, y: 0.51, color: C.pink, strokeColor: C.ink, strokeWidth: 0.09, depth: 0.12, rotation: -4 }),
+        newText({ slot: "t2", text: "tcharam", font: "pacifico", size: 0.1, y: 0.32, color: C.cobalt }),
+        newShape({ y: 0.7, size: 0.1, shape: "brilho", color: C.cobalt }),
       ],
     }),
   },
@@ -329,13 +420,26 @@ export const TEMPLATES: Template[] = [
     id: "frase",
     name: "Frase",
     make: () => ({
+      repeat: true,
       background: bg({ kind: "estampa", color: C.cobalt, pattern: "ondas", patternColor: "#1A4BC0" }),
       layers: [
-        newText({ slot: "t1", text: "BOM DIA\nSÓ DEPOIS\nDO CAFÉ", font: "fat", size: 0.25, y: 0.5, color: "#FFC93C", lineHeight: 1.12, strokeColor: C.ink, strokeWidth: 0.08, shadowColor: C.pink, shadow: 0.06 }),
-        newText({ slot: "t2", text: "☕", font: "body", size: 0.36, x: 0.18, y: 0.52, rotation: -12 }),
-        newShape({ x: 0.82, y: 0.5, size: 0.46, shape: "raio", color: C.pink, strokeColor: C.cream, strokeWidth: 0.05, rotation: 10 }),
-        newShape({ x: 0.08, y: 0.24, size: 0.14, shape: "brilho", color: C.cream }),
-        newShape({ x: 0.92, y: 0.76, size: 0.14, shape: "brilho", color: C.cream }),
+        newText({ text: "☕", font: "body", size: 0.26, x: 0.5, y: 0.5, rotation: -12 }),
+        ...gap({ y: 0.16, shape: "brilho", color: C.cream, size: 0.14 }, { y: 0.84, shape: "brilho", color: C.cream, size: 0.14 }),
+        newText({ slot: "t1", text: "BOM DIA\nSÓ DEPOIS\nDO CAFÉ", font: "fat", size: 0.21, y: 0.49, color: YELLOW, lineHeight: 1.28, strokeColor: C.ink, strokeWidth: 0.08, depth: 0.08 }),
+      ],
+    }),
+  },
+  {
+    id: "arco",
+    name: "Texto em arco",
+    make: () => ({
+      repeat: true,
+      background: bg({ kind: "estampa", color: C.cobalt, pattern: "bolinhas", patternColor: "#1A4BC0" }),
+      layers: [
+        ...gap({ y: 0.25, shape: "estrela", color: YELLOW }, { y: 0.75, shape: "estrela", color: C.pink }),
+        newText({ slot: "t1", text: "MELHOR PAI", font: "fat", size: 0.19, y: 0.3, color: YELLOW, curve: 62, strokeColor: C.ink, strokeWidth: 0.08, depth: 0.08 }),
+        newShape({ y: 0.56, size: 0.4, shape: "estrela", color: C.pink, strokeColor: C.cream, strokeWidth: 0.07 }),
+        newText({ slot: "t2", text: "DO MUNDO", font: "display", size: 0.085, y: 0.87, color: C.cobalt, plate: C.cream }),
       ],
     }),
   },
@@ -343,6 +447,7 @@ export const TEMPLATES: Template[] = [
     id: "foto-inteira",
     name: "Foto inteira",
     make: () => ({
+      repeat: true,
       background: bg({ kind: "degrade", color: "#F8B4D0", color2: C.cream, angle: 0 }),
       layers: [
         newImage({ slot: "f1", ...FULL_BLEED, border: 0 }),
@@ -351,57 +456,9 @@ export const TEMPLATES: Template[] = [
     }),
   },
   {
-    id: "pet",
-    name: "Pet",
-    make: () => ({
-      background: bg({ kind: "estampa", color: "#FFC93C", pattern: "patas", patternColor: "#FFDB7D" }),
-      layers: [
-        newShape({ x: 0.5, y: 0.5, size: 0.98, shape: "coracao", color: C.pink }),
-        newImage({ slot: "f1", x: 0.5, y: 0.5, w: 0.82, shape: "coracao", border: 0.03, borderColor: C.cream }),
-        newText({ slot: "t1", text: "Thor", font: "fat", size: 0.3, x: 0.2, y: 0.46, color: C.cream, rotation: -8, strokeColor: C.cobalt, strokeWidth: 0.1, shadowColor: C.cobalt, shadow: 0.05 }),
-        newText({ slot: "t2", text: "o dono\nda casa", font: "pacifico", size: 0.15, x: 0.79, y: 0.46, color: C.cobalt, rotation: 6, lineHeight: 1.2, strokeColor: "#FFC93C", strokeWidth: 0.16 }),
-        newShape({ x: 0.2, y: 0.82, size: 0.16, shape: "pata", color: C.cobalt, rotation: -14 }),
-        newShape({ x: 0.79, y: 0.82, size: 0.16, shape: "pata", color: C.cobalt, rotation: 14 }),
-      ],
-    }),
-  },
-  {
-    id: "casal",
-    name: "Casal",
-    make: () => ({
-      background: bg({ kind: "estampa", color: "#FFE3EC", pattern: "coracoes", patternColor: "#FFC9DB" }),
-      layers: [
-        newShape({ x: 0.385, y: 0.41, size: 0.74, shape: "circulo", color: "#FFC93C" }),
-        newShape({ x: 0.615, y: 0.41, size: 0.74, shape: "circulo", color: C.pink }),
-        newImage({ slot: "f1", x: 0.385, y: 0.41, w: 0.64, shape: "circulo", border: 0.022, borderColor: C.cream }),
-        newImage({ slot: "f2", x: 0.615, y: 0.41, w: 0.64, shape: "circulo", border: 0.022, borderColor: C.cream }),
-        newShape({ x: 0.5, y: 0.41, size: 0.3, shape: "coracao", color: C.pink, strokeColor: C.cream, strokeWidth: 0.09 }),
-        newText({ slot: "t1", text: "Ana + Léo", font: "pacifico", size: 0.15, y: 0.9, color: C.cobalt }),
-        newShape({ x: 0.12, y: 0.42, size: 0.28, shape: "coracao", color: C.pink, rotation: -14 }),
-        newShape({ x: 0.88, y: 0.42, size: 0.28, shape: "coracao", color: C.cobalt, rotation: 14 }),
-      ],
-    }),
-  },
-  {
-    id: "arco",
-    name: "Texto em arco",
-    make: () => ({
-      background: bg({ kind: "estampa", color: C.cobalt, pattern: "bolinhas", patternColor: "#1A4BC0" }),
-      layers: [
-        newText({ slot: "t1", text: "MELHOR PAI", font: "fat", size: 0.24, y: 0.32, color: "#FFC93C", curve: 55, strokeColor: C.ink, strokeWidth: 0.09, shadowColor: C.pink, shadow: 0.05 }),
-        newShape({ x: 0.5, y: 0.59, size: 0.36, shape: "estrela", color: C.pink, strokeColor: C.cream, strokeWidth: 0.07 }),
-        newText({ slot: "t2", text: "DO MUNDO", font: "display", size: 0.12, y: 0.88, color: C.cream, letterSpacing: 0.06 }),
-        newShape({ x: 0.17, y: 0.5, size: 0.28, shape: "estrela", color: "#FFC93C", rotation: -12 }),
-        newShape({ x: 0.83, y: 0.5, size: 0.28, shape: "estrela", color: "#FFC93C", rotation: 12 }),
-        newShape({ x: 0.08, y: 0.22, size: 0.14, shape: "brilho", color: C.cream }),
-        newShape({ x: 0.92, y: 0.78, size: 0.14, shape: "brilho", color: C.cream }),
-      ],
-    }),
-  },
-  {
     id: "branco",
     name: "Em branco",
-    make: () => ({ background: bg({ kind: "cor", color: "#FFFFFF" }), layers: [] }),
+    make: () => ({ repeat: true, background: bg({ kind: "cor", color: "#FFFFFF" }), layers: [] }),
   },
 ];
 
@@ -419,7 +476,7 @@ function fitText(l: TextLayer, text: string): TextLayer {
 
 /** troca de modelo levando junto o que a pessoa já escreveu e as fotos que já subiu */
 export function applyTemplate(t: Template, current: Design): Design {
-  const next = t.make();
+  const next = { ...t.make(), repeat: current.repeat };
   const bySlot = new Map(current.layers.filter((l) => l.slot).map((l) => [l.slot!, l]));
   const photos = current.layers.filter((l): l is ImageLayer => l.type === "image" && !!l.src);
   let photoIdx = 0;

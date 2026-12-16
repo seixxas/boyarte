@@ -9,6 +9,7 @@ import {
   MUG_COLORS,
   MUG_TYPES,
   newImage,
+  SIDE,
   TEMPLATES,
   uid,
   type Design,
@@ -118,7 +119,7 @@ export default function Editor() {
     const l = design.layers.find((x) => x.id === id);
     const w = art.boxes.get(id)?.w;
     if (l?.type !== "text" || !w || !("text" in patch) || !patch.text || !l.text.trim()) return patch;
-    const limit = Math.max(w, PREVIEW_PX.w * (Math.abs(l.x - 0.5) > 0.08 ? 0.26 : 0.42));
+    const limit = Math.max(w, PREVIEW_PX.w * (Math.abs(l.x - SIDE) > 0.05 ? 0.18 : 0.36));
     const next = (w * longestLine(patch.text)) / longestLine(l.text);
     return next > limit ? { ...patch, size: (l.size * limit) / next } : patch;
   };
@@ -238,7 +239,7 @@ export default function Editor() {
     c.width = S;
     c.height = 1240;
     const ctx = c.getContext("2d")!;
-    ctx.fillStyle = COLORS.pink;
+    ctx.fillStyle = COLORS.cobalt;
     ctx.fillRect(0, 0, c.width, c.height);
     ctx.fillStyle = "rgba(11,11,43,0.12)";
     for (let y = 12; y < c.height; y += 36) for (let x = 12; x < S; x += 36) ctx.fillRect(x, y, 4, 4);
@@ -408,6 +409,9 @@ export default function Editor() {
                 </button>
                 <button type="button" aria-pressed={guides} onClick={() => setGuides((g) => !g)} title="Mostrar margem de segurança">
                   Guias
+                </button>
+                <button type="button" aria-pressed={design.repeat} onClick={() => h.set((d) => ({ ...d, repeat: !d.repeat }))} title="Repetir o desenho dos dois lados da caneca">
+                  2 lados
                 </button>
                 <button type="button" onClick={() => setZoom((z) => (z >= 2 ? 1 : z + 0.5))} title="Ampliar a arte">
                   {zoom * 100}%

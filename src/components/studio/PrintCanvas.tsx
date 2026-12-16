@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useReducer, useRef, useState } from "react";
-import type { Design, Layer } from "@/lib/editor/model";
+import { SIDE, type Design, type Layer } from "@/lib/editor/model";
 import { ensureFonts, renderDesign, type Boxes } from "@/lib/editor/render";
 import { PREVIEW_PX, PRINT_CM, SAFE_CM } from "@/lib/print";
 import { pickLayer, sizeOf, withSize } from "./api";
@@ -107,9 +107,9 @@ export default function PrintCanvas({
       let x = l.x + (p.x - d.sx) / W;
       let y = l.y + (p.y - d.sy) / H;
       const tol = 7 * p.scale;
-      const v = Math.abs(x * W - W / 2) < tol;
+      const v = Math.abs(x - SIDE) * W < tol;
       const h = Math.abs(y * H - H / 2) < tol;
-      if (v) x = 0.5;
+      if (v) x = SIDE;
       if (h) y = 0.5;
       setSnap((s) => (s.v === v && s.h === h ? s : { v, h }));
       onLayer(d.id, { x, y }, `move-${d.id}`);
@@ -147,7 +147,7 @@ export default function PrintCanvas({
           {guides && (
             <svg className="pc__guides" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
               <rect x={safeX} y={safeY} width={100 - safeX * 2} height={100 - safeY * 2} />
-              <line x1="50" y1="0" x2="50" y2="100" className="pc__center" />
+              <line x1={SIDE * 100} y1="0" x2={SIDE * 100} y2="100" className="pc__center" />
             </svg>
           )}
           {guides && (
@@ -158,7 +158,7 @@ export default function PrintCanvas({
               <span className="pc__tag pc__tag--r">alça →</span>
             </>
           )}
-          {snap.v && <span className="pc__snap pc__snap--v" />}
+          {snap.v && <span className="pc__snap pc__snap--v" style={{ left: `${SIDE * 100}%` }} />}
           {snap.h && <span className="pc__snap pc__snap--h" />}
           <div
             ref={overlay}

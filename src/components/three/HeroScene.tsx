@@ -65,13 +65,13 @@ export default function HeroScene({ index }: { index: number }) {
       onPointerEnter={() => setRevealed(true)}
       onPointerLeave={() => setRevealed(false)}
     >
-      <Canvas frameloop={inView ? "always" : "never"} camera={{ position: [0, 0.55, 3.6], fov: 34 }} dpr={[1, 2]} gl={{ alpha: true, antialias: true }} shadows>
-        <ambientLight intensity={0.6} />
-        <directionalLight position={[3, 4, 3]} intensity={1.6} castShadow />
+      <Canvas flat frameloop={inView ? "always" : "never"} camera={{ position: [0, 0.55, 3.6], fov: 34 }} dpr={[1, 2]} gl={{ alpha: true, antialias: true }} shadows>
+        <ambientLight intensity={1.7} />
+        <directionalLight position={[3, 4, 3]} intensity={1.2} castShadow />
         <directionalLight position={[-4, 1, -2]} intensity={1.2} color="#FC3B7F" />
         <Environment resolution={256}>
-          <Lightformer form="rect" intensity={3} position={[0, 3, 3]} scale={[6, 2, 1]} />
-          <Lightformer form="rect" intensity={2} color="#FC3B7F" position={[-4, 0, 1]} rotation-y={Math.PI / 2} scale={[4, 4, 1]} />
+          <Lightformer form="rect" intensity={1.8} position={[0, 3, 3]} scale={[6, 2, 1]} />
+          <Lightformer form="rect" intensity={1} color="#FC3B7F" position={[-4, 0, 1]} rotation-y={Math.PI / 2} scale={[4, 4, 1]} />
           <Lightformer form="ring" intensity={2} color="#FEF1CF" position={[3, 1, 2]} scale={2} />
         </Environment>
         <Float speed={2.2} rotationIntensity={0.25} floatIntensity={0.6} floatingRange={[-0.06, 0.06]}>

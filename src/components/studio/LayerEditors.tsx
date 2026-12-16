@@ -7,6 +7,7 @@ import {
   IMAGE_FILTERS,
   IMAGE_SHAPES,
   SHAPES,
+  SIDE,
   type FontKey,
   type ImageLayer,
   type Layer,
@@ -96,6 +97,7 @@ export function TextEditor({ l, api, compact }: { l: TextLayer; api: EditorApi; 
       <div className="ed__more">
         <FontPicker value={l.font} onChange={(font) => set({ font })} row={compact} />
         <ColorRow label={compact ? undefined : "Cor da letra"} value={l.color} onChange={(color) => set({ color }, "color")} />
+        {l.plate && <ColorRow label="Cor da plaquinha" value={l.plate} onChange={(plate) => set({ plate }, "plate")} />}
         {compact && <Slider label="Tamanho" value={l.size} min={0.04} max={0.9} onChange={(size) => set({ size }, "size")} format={pct} />}
       </div>
       {compact ? null : (
@@ -226,7 +228,7 @@ export function CommonEditor({ l, api }: { l: Layer; api: EditorApi }) {
   return (
     <Section title="Posição e giro" open={false}>
       <div className="seg">
-        <button type="button" onClick={() => set({ x: 0.5 })}>
+        <button type="button" onClick={() => set({ x: SIDE })}>
           ↔ Centralizar
         </button>
         <button type="button" onClick={() => set({ y: 0.5 })}>

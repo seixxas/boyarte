@@ -370,7 +370,7 @@ export const DESIGNS: MugDesign[] = [
     name: "Com o seu nome",
     tag: "NOME",
     blurb: "O nome que você quiser, gigante e colorido. A caneca que ninguém do escritório vai pegar emprestada.",
-    body: COLORS.cream,
+    body: COLORS.white,
     handle: COLORS.pink,
     inside: COLORS.pink,
     draw(ctx, w, h, f) {

@@ -612,7 +612,7 @@ button {
   border: 3px solid var(--ink);
   background:
     radial-gradient(circle at 1px 1px, rgba(11, 11, 43, 0.18) 1.5px, transparent 0) 0 0 / 24px 24px,
-    var(--pink);
+    var(--cobalt);
   box-shadow: 10px 12px 0 var(--ink);
   position: sticky;
   top: 24px;
@@ -1699,7 +1699,7 @@ button {
 /* modelos */
 .tpl {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 10px;
 }
 .tpl__item {
@@ -1718,7 +1718,7 @@ button {
 .tpl__item canvas {
   width: 100%;
   height: auto;
-  aspect-ratio: 20 / 7;
+  aspect-ratio: 6 / 5;
   border-radius: 8px;
   border: 1.5px solid rgba(11, 11, 43, 0.25);
   display: block;
@@ -2677,7 +2677,7 @@ button {
   position: absolute;
   top: 0;
   bottom: 0;
-  left: calc(var(--seen, 0.5) * 100%);
+  left: calc(var(--seen, 0.78) * 100%);
   width: 50%;
   transform: translateX(-50%);
   border-inline: 2px solid rgba(11, 11, 43, 0.55);
@@ -2751,5 +2751,24 @@ button {
 @media (min-width: 901px) and (max-height: 960px) {
   .printbox__hint {
     display: none;
+  }
+}
+
+.both {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.both input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--pink);
+}
+@media (max-width: 900px) {
+  .tpl {
+    grid-template-columns: repeat(3, 1fr);
   }
 }

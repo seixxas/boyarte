@@ -1,5 +1,5 @@
 import { heart, paw, rng, star } from "../designs";
-import { FONTS, type Background, type Design, type FontKey, type ImageLayer, type Layer, type ShapeLayer, type TextLayer } from "./model";
+import { FONTS, MIRROR, repeats, type Background, type Design, type FontKey, type ImageLayer, type Layer, type ShapeLayer, type TextLayer } from "./model";
 
 /** caixa de cada camada em px do canvas (centro, tamanho, rotação em rad) */
 export type Box = { cx: number; cy: number; w: number; h: number; rot: number };
@@ -178,7 +178,19 @@ function drawText(ctx: CanvasRenderingContext2D, W: number, H: number, l: TextLa
   const charW = (s: string) => [...s].map((ch) => ctx.measureText(ch).width + spacing);
   const lineW = (s: string) => charW(s).reduce((a, b) => a + b, 0) - (s.length ? spacing : 0);
 
+  const depth = (l.depth ?? 0) * size;
   const paint = (fn: (dx: number, dy: number, mode: "shadow" | "stroke" | "fill") => void) => {
+    const step = Math.max(size * 0.015, 1);
+    if (l.halo) {
+      ctx.strokeStyle = l.halo;
+      ctx.lineWidth = stroke * 4.6;
+      for (let d = depth; d >= 0; d -= step) fn(0, d, "stroke");
+    }
+    if (depth > 0) {
+      ctx.strokeStyle = l.strokeColor;
+      ctx.lineWidth = stroke * 2;
+      for (let d = depth; d > 0; d -= step) fn(0, d, "stroke");
+    }
     if (sh > 0) {
       ctx.fillStyle = l.shadowColor;
       ctx.strokeStyle = l.shadowColor;
@@ -235,6 +247,14 @@ function drawText(ctx: CanvasRenderingContext2D, W: number, H: number, l: TextLa
     const widths = lines.map(lineW);
     const maxW = Math.max(...widths, size * 0.3);
     const top = (-(lines.length - 1) * lh) / 2;
+    const plateW = maxW + size * 1.5;
+    const plateH = lh * (lines.length - 1) + size * 1.75;
+    if (l.plate) {
+      ctx.fillStyle = l.plate;
+      ctx.beginPath();
+      ctx.roundRect(-plateW / 2, -plateH / 2, plateW, plateH, size * 0.875);
+      ctx.fill();
+    }
     paint((dx, dy, mode) => {
       lines.forEach((line, i) => {
         const w = widths[i];
@@ -252,7 +272,9 @@ function drawText(ctx: CanvasRenderingContext2D, W: number, H: number, l: TextLa
         }
       });
     });
-    box = { cx, cy, w: maxW + stroke * 2 + size * 0.1, h: lh * (lines.length - 1) + size * 1.15 + stroke * 2, rot };
+    box = l.plate
+      ? { cx, cy, w: plateW, h: plateH, rot }
+      : { cx, cy, w: maxW + stroke * 2 + size * 0.1, h: lh * (lines.length - 1) + size * 1.15 + stroke * 2, rot };
   }
   ctx.restore();
   return box;
@@ -276,6 +298,12 @@ function shapePath(ctx: CanvasRenderingContext2D, kind: string, w: number, h: nu
       const a = (Math.PI / n) * i - Math.PI / 2;
       ctx.lineTo((Math.cos(a) * r * w) / 2, (Math.sin(a) * r * h) / 2);
     }
+  } else if (kind === "explosao") {
+    for (let i = 0; i < 40; i++) {
+      const r = i % 2 ? 0.43 : 0.5;
+      const a = (Math.PI / 20) * i - Math.PI / 2;
+      ctx.lineTo(Math.cos(a) * r * w, Math.sin(a) * r * h);
+    }
   } else if (kind === "raio") {
     const pts = [[0.1, -0.5], [-0.32, 0.06], [-0.02, 0.06], [-0.12, 0.5], [0.32, -0.08], [0.02, -0.08]];
     pts.forEach(([x, y]) => ctx.lineTo(x * w, y * h));
@@ -285,6 +313,7 @@ function shapePath(ctx: CanvasRenderingContext2D, kind: string, w: number, h: nu
 
 function drawShape(ctx: CanvasRenderingContext2D, W: number, H: number, l: ShapeLayer): Box {
   const s = l.size * H;
+  const sh = s * (l.ratio ?? 1);
   const cx = l.x * W;
   const cy = l.y * H;
   const rot = (l.rotation * Math.PI) / 180;
@@ -306,7 +335,7 @@ function drawShape(ctx: CanvasRenderingContext2D, W: number, H: number, l: Shape
     }
     paw(ctx, 0, 0, s * 0.5, 0);
   } else {
-    shapePath(ctx, l.shape, s, s);
+    shapePath(ctx, l.shape, s, sh);
     if (sw > 0) {
       ctx.lineWidth = sw * 2;
       ctx.stroke();
@@ -314,7 +343,7 @@ function drawShape(ctx: CanvasRenderingContext2D, W: number, H: number, l: Shape
     ctx.fill();
   }
   ctx.restore();
-  return { cx, cy, w: s + sw * 2, h: s + sw * 2, rot };
+  return { cx, cy, w: s + sw * 2, h: sh + sw * 2, rot };
 }
 
 /* ---------- foto ---------- */
@@ -413,9 +442,10 @@ export function renderDesign(
   for (const l of d.layers) {
     if (l.hidden) continue;
     if (!opts.preview && l.type === "image" && !l.src) continue;
-    const box =
+    const draw = (l: Layer) =>
       l.type === "text" ? drawText(ctx, W, H, l) : l.type === "image" ? drawImage(ctx, W, H, l, opts.preview, opts.onAsset) : drawShape(ctx, W, H, l);
-    boxes.set(l.id, box);
+    if (repeats(d, l)) draw({ ...l, x: l.x - MIRROR });
+    boxes.set(l.id, draw(l));
   }
   ctx.restore();
   return boxes;

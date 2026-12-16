@@ -10,6 +10,7 @@ import {
   newText,
   PATTERNS,
   SHAPES,
+  SIDE,
   type Background,
   type ImageLayer,
   type Layer,
@@ -85,6 +86,10 @@ export function SimplePanel({ api, tab, onAdvanced }: { api: EditorApi; tab: Tab
             api.select(null);
           }}
         />
+        <label className="both">
+          <input type="checkbox" checked={api.design.repeat} onChange={(e) => api.setDesign({ ...api.design, repeat: e.target.checked })} />
+          Mesmo desenho dos dois lados da caneca
+        </label>
       </Step>
 
       <Step n={2} title="Escreva do seu jeito" off={tab !== "textos"}>
@@ -103,7 +108,7 @@ export function SimplePanel({ api, tab, onAdvanced }: { api: EditorApi; tab: Tab
             </button>
           </div>
         ))}
-        <button type="button" className="addbtn" onClick={() => api.add(newText({ y: 0.5, x: 0.5 }))}>
+        <button type="button" className="addbtn" onClick={() => api.add(newText())}>
           + Adicionar texto
         </button>
       </Step>
@@ -189,7 +194,7 @@ export function AdvancedPanel({ api, tab }: { api: EditorApi; tab: Tab }) {
               </button>
             ))}
             {EMOJIS.map((e) => (
-              <button key={e} type="button" onClick={() => api.add(newText({ text: e, font: "body", size: 0.2, x: 0.5 + (Math.random() - 0.5) * 0.3 }))}>
+              <button key={e} type="button" onClick={() => api.add(newText({ text: e, font: "body", size: 0.2, x: SIDE + (Math.random() - 0.5) * 0.2 }))}>
                 {e}
               </button>
             ))}

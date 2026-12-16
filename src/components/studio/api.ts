@@ -1,6 +1,6 @@
-import type { Background, Design, ImageLayer, Layer } from "@/lib/editor/model";
+import { MIRROR, repeats, type Background, type Design, type ImageLayer, type Layer } from "@/lib/editor/model";
 import { hitBox, type Boxes } from "@/lib/editor/render";
-import { PRINT_CM } from "@/lib/print";
+import { PREVIEW_PX, PRINT_CM } from "@/lib/print";
 
 export type EditorApi = {
   design: Design;
@@ -17,11 +17,11 @@ export type EditorApi = {
   upload: (file: File, id?: string) => Promise<void>;
 };
 
-/** item de cima que está no ponto (x, y) da arte, em px da prévia */
+/** item de cima (ou a cópia dele do outro lado) que está no ponto (x, y) da arte, em px da prévia */
 export function pickLayer(d: Design, boxes: Boxes, x: number, y: number, pad = 0) {
   return [...d.layers].reverse().find((l) => {
     const b = boxes.get(l.id);
-    return !l.hidden && !l.locked && b && hitBox(b, x, y, pad);
+    return !l.hidden && !l.locked && b && (hitBox(b, x, y, pad) || (repeats(d, l) && hitBox(b, x + MIRROR * PREVIEW_PX.w, y, pad)));
   });
 }
 

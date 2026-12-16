@@ -4,7 +4,7 @@ import { ContactShadows, Environment, Lightformer } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
-import type { MugConfig } from "@/lib/editor/model";
+import { SIDE, type MugConfig } from "@/lib/editor/model";
 import type { Box } from "@/lib/editor/render";
 import { MUG_CM, PRINT_CM, WRAP_FRACTION } from "@/lib/print";
 import { MugModel } from "./Mug";
@@ -13,10 +13,12 @@ import { useInView } from "./useInView";
 const PRINT_HEIGHT = PRINT_CM.h / MUG_CM.height;
 const TURN = Math.PI * 2;
 const ARC = TURN * WRAP_FRACTION;
-/** giro em que o centro da arte fica de frente pra câmera */
+/** giro em que o meio da arte (oposto à alça) fica de frente pra câmera */
 const FRONT = Math.PI / 2;
 /** giro que põe de frente o ponto x (0..1) da arte */
 const angleOf = (x: number) => FRONT - (x - 0.5) * ARC;
+/** descanso: desenho de frente e alça à direita, igual à caneca do topo do site */
+const REST = angleOf(SIDE);
 /** mesmo ângulo, pela volta mais curta a partir de `from` */
 const nearest = (angle: number, from: number) => angle + Math.round((from - angle) / TURN) * TURN;
 
@@ -24,7 +26,7 @@ const nearest = (angle: number, from: number) => angle + Math.round((from - angl
 export type MugShot = () => HTMLCanvasElement | null;
 
 /** de longe, com folga em volta: é o enquadramento que a prévia do pedido recorta */
-const SHOT_CAMERA = new THREE.Vector3(0, 0.4, 3.7);
+const SHOT_CAMERA = new THREE.Vector3(0, 0.6, 3.7);
 
 function mugColors(m: MugConfig) {
   if (m.type === "magica") return { body: "#17171F", handle: "#17171F", inside: "#17171F", magic: true };
@@ -34,8 +36,8 @@ function mugColors(m: MugConfig) {
 
 /** Caneca que descansa de frente, gira ao arrastar e vai sozinha até um ponto da arte. */
 function createTurntable(setGrabbing: (on: boolean) => void) {
-  let rot = FRONT - 0.9;
-  let goal = FRONT;
+  let rot = REST - 0.9;
+  let goal = REST;
   let sway = true;
   let drag: { x: number; t: number; v: number } | null = null;
 
@@ -71,7 +73,7 @@ function createTurntable(setGrabbing: (on: boolean) => void) {
     },
     front() {
       sway = true;
-      goal = nearest(FRONT, goal);
+      goal = nearest(REST, goal);
     },
     nudge(d: number) {
       sway = false;
@@ -145,7 +147,7 @@ function StudioMug({
       const keep = { rot: g.rotation.y, pos: camera.position.clone(), quat: camera.quaternion.clone() };
       const mark = g.getObjectByName("highlight");
       const cover = g.getObjectByName("cover") as THREE.Mesh | undefined;
-      g.rotation.y = FRONT;
+      g.rotation.y = REST;
       if (mark) mark.visible = false;
       if (cover) cover.visible = false;
       camera.position.copy(SHOT_CAMERA);
@@ -201,7 +203,7 @@ function StudioMug({
   });
   const c = mugColors(mug);
   return (
-    <group ref={turn} rotation={[0.08, 0, 0]}>
+    <group ref={turn} position={[-0.07, 0, 0]} rotation={[0.13, 0, 0]}>
       <MugModel
         {...c}
         texture={texture}
@@ -268,7 +270,7 @@ export default function StudioScene({
         <Canvas
           flat
           frameloop={inView ? "always" : "never"}
-          camera={{ position: [0, 0.34, 2.75], fov: 34 }}
+          camera={{ position: [0, 0.48, 2.8], fov: 34 }}
           dpr={[1, 2]}
           gl={{ alpha: true, antialias: true, preserveDrawingBuffer: true }}
         >
