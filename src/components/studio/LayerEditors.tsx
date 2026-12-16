@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import {
   FONTS,
   FULL_BLEED,
@@ -20,8 +21,14 @@ const pct = (v: number) => `${Math.round(v * 100)}%`;
 const deg = (v: number) => `${Math.round(v)}°`;
 
 export function FontPicker({ value, onChange, row }: { value: FontKey; onChange: (f: FontKey) => void; row?: boolean }) {
+  // na fileira, deixa a letra escolhida à vista
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const on = row && box.current?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (on) box.current!.scrollTo({ left: on.offsetLeft - box.current!.offsetLeft - 80 });
+  }, [value, row]);
   return (
-    <div className={row ? "fonts fonts--row" : "fonts"}>
+    <div ref={box} className={row ? "fonts fonts--row" : "fonts"}>
       {FONTS.map((f) => (
         <button
           key={f.key}
@@ -80,6 +87,7 @@ export function TextEditor({ l, api, compact }: { l: TextLayer; api: EditorApi; 
         value={l.text}
         rows={Math.min(Math.max(lines, 1), 4)}
         maxLength={120}
+        style={{ fontFamily: `var(${FONTS.find((f) => f.key === l.font)?.cssVar})` }}
         onFocus={() => api.select(l.id)}
         onChange={(e) => set({ text: e.target.value }, "text")}
         placeholder="Escreva aqui"

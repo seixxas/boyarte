@@ -2,8 +2,9 @@
 
 import { useEffect, useReducer, useRef, useState } from "react";
 import type { Design, Layer } from "@/lib/editor/model";
-import { ensureFonts, hitBox, renderDesign, type Boxes } from "@/lib/editor/render";
+import { ensureFonts, renderDesign, type Boxes } from "@/lib/editor/render";
 import { PREVIEW_PX, PRINT_CM, SAFE_CM } from "@/lib/print";
+import { pickLayer, sizeOf, withSize } from "./api";
 
 const W = PREVIEW_PX.w;
 const H = PREVIEW_PX.h;
@@ -17,14 +18,6 @@ type Drag = {
   cx: number;
   cy: number;
 };
-
-function sizeOf(l: Layer) {
-  return l.type === "text" ? l.size : l.type === "image" ? l.w : l.size;
-}
-function withSize(l: Layer, v: number): Partial<Layer> {
-  if (l.type === "image") return { w: Math.min(Math.max(v, 0.08), 6) };
-  return { size: Math.min(Math.max(v, 0.03), 1.6) };
-}
 
 export default function PrintCanvas({
   design,
@@ -88,10 +81,7 @@ export default function PrintCanvas({
       e.preventDefault();
       return;
     }
-    const hit = [...design.layers].reverse().find((l) => {
-      const b = boxes.get(l.id);
-      return !l.hidden && !l.locked && b && hitBox(b, p.x, p.y, 6 * p.scale);
-    });
+    const hit = pickLayer(design, boxes, p.x, p.y, 6 * p.scale);
     if (!hit) {
       onSelect(null);
       return;
@@ -162,7 +152,8 @@ export default function PrintCanvas({
           )}
           {guides && (
             <>
-              <span className="pc__tag pc__tag--front">frente</span>
+              {/* acompanha o giro da caneca: --seen vem do 3D */}
+              <span className="pc__seen" aria-hidden />
               <span className="pc__tag pc__tag--l">← alça</span>
               <span className="pc__tag pc__tag--r">alça →</span>
             </>
@@ -209,8 +200,8 @@ export default function PrintCanvas({
         </div>
       </div>
       <div className="pc__ruler">
-        <span>20 cm · dá a volta na caneca</span>
-        <span>7 cm de altura</span>
+        <span>{guides ? "Parte clara: de frente na caneca agora" : "Dá a volta na caneca"}</span>
+        <span>20 × 7 cm</span>
       </div>
     </div>
   );

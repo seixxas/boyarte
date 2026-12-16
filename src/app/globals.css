@@ -2577,3 +2577,179 @@ button {
     background: transparent;
   }
 }
+
+/* ---------- caneca do estúdio: girar, destacar o que está mudando ---------- */
+.turn {
+  position: absolute;
+  z-index: 2;
+  border: 2.5px solid var(--ink);
+  background: var(--cream);
+  border-radius: 999px;
+  font-weight: 800;
+  box-shadow: 0 3px 0 var(--ink);
+}
+.turn:active {
+  translate: 0 3px;
+  box-shadow: none;
+}
+.turn--l,
+.turn--r {
+  top: 50%;
+  width: 46px;
+  height: 46px;
+  margin-top: -23px;
+  display: grid;
+  place-items: center;
+}
+.turn--l {
+  left: 16px;
+}
+.turn--r {
+  right: 16px;
+}
+.turn--front {
+  top: 20px;
+  right: 20px;
+  padding: 9px 14px;
+  font-size: 13px;
+}
+.stage__note {
+  z-index: 2;
+  white-space: nowrap;
+}
+.editing {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  padding: 6px 6px 6px 16px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--cream);
+}
+.editing__what {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin-right: 6px;
+  line-height: 1.2;
+}
+.editing__what small {
+  font-size: 11px;
+  opacity: 0.75;
+  white-space: nowrap;
+}
+.editing__what b {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+}
+.editing button {
+  flex: none;
+  min-width: 38px;
+  height: 38px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(254, 241, 207, 0.16);
+  color: var(--cream);
+  font-size: 17px;
+  font-weight: 800;
+}
+.editing .editing__ok {
+  padding: 0 14px;
+  background: var(--pink);
+  color: #fff;
+  font-size: 13px;
+}
+.pc__paper {
+  overflow: hidden;
+}
+/* pedaço da arte que está virado pra você na caneca */
+.pc__seen {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--seen, 0.5) * 100%);
+  width: 50%;
+  transform: translateX(-50%);
+  border-inline: 2px solid rgba(11, 11, 43, 0.55);
+  box-shadow: 0 0 0 999px rgba(11, 11, 43, 0.12);
+  pointer-events: none;
+}
+/* a faixa de baixo é da barra de edição: a caneca não fica escondida atrás dela */
+.studio__stage .scene {
+  bottom: 50px;
+}
+@media (min-width: 901px) {
+  /* caneca e arte ficam à vista enquanto os controles rolam */
+  .studio__left {
+    position: sticky;
+    top: 14px;
+    align-self: start;
+    gap: 20px;
+  }
+  .studio__left .studio__stage {
+    aspect-ratio: auto;
+    height: clamp(270px, calc(100vh - 390px), 560px);
+  }
+  .studio__left .printbox {
+    position: relative;
+    top: 0;
+  }
+}
+@media (max-width: 900px) {
+  .studio__left .studio__stage {
+    height: clamp(220px, 36vh, 330px);
+  }
+  .studio__stage .scene {
+    bottom: 42px;
+  }
+  .mtabs {
+    gap: 4px;
+  }
+  .mtabs button {
+    padding: 9px 8px;
+    font-size: 13px;
+  }
+  .turn--l,
+  .turn--r {
+    width: 40px;
+    height: 40px;
+    margin-top: -20px;
+  }
+  .turn--l {
+    left: 10px;
+  }
+  .turn--r {
+    right: 10px;
+  }
+  .turn--front {
+    top: 10px;
+    right: 10px;
+    padding: 6px 10px;
+    font-size: 11.5px;
+  }
+  .stage__note,
+  .editing {
+    bottom: 8px;
+  }
+  .editing button {
+    height: 36px;
+  }
+  .editing__what b {
+    max-width: 92px;
+  }
+}
+@media (min-width: 901px) and (max-height: 960px) {
+  .printbox__hint {
+    display: none;
+  }
+}

@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { useCallback, useRef, useState } from "react";
 import {
   layerLabel,
+  longestLine,
   MUG_COLORS,
   MUG_TYPES,
   newImage,
@@ -20,7 +21,7 @@ import type { MugShot } from "../three/StudioScene";
 import { canvasToBlob, dpiQuality, effectiveDpi, PREVIEW_PX, PRINT_CM, PRINT_PX, SAFE_CM, withDpi } from "@/lib/print";
 import { COLORS } from "@/lib/site";
 import { orderCode } from "@/lib/order-id";
-import { patchLayer, printedWidthCm, reorderLayer, type EditorApi } from "./api";
+import { patchLayer, pickLayer, printedWidthCm, reorderLayer, sizeOf, withSize, type EditorApi } from "./api";
 import { AdvancedPanel, SimplePanel } from "./Panels";
 import PrintCanvas from "./PrintCanvas";
 import SendModal from "./SendModal";
@@ -55,7 +56,11 @@ const rand = (n: number, chars: string) => Array.from(crypto.getRandomValues(new
 const newOrderId = () => `BOY-${rand(4, "ABCDEFGHJKLMNPQRSTUVWXYZ23456789")}-${rand(10, "abcdefghijkmnpqrstuvwxyz23456789")}`;
 
 export default function Editor() {
-  const h = useHistory<Design>(() => TEMPLATES[0].make());
+  const h = useHistory<Design>(() => {
+    // ids fixos no começo: servidor e navegador montam o mesmo HTML
+    const d = TEMPLATES[0].make();
+    return { ...d, layers: d.layers.map((l, i) => ({ ...l, id: `inicio-${i}` })) };
+  });
   const design = h.state;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>("simples");
@@ -75,6 +80,9 @@ export default function Editor() {
     shot.current = s;
   }, []);
 
+  /** o 3D avisa o giro a cada quadro; vai direto pro CSS pra não redesenhar o editor */
+  const onAngle = useCallback((x: number) => dockRef.current?.style.setProperty("--seen", x.toFixed(3)), []);
+
   const selected = design.layers.find((l) => l.id === selectedId) ?? null;
   const select = (id: string | null) => {
     setSelectedId(id);
@@ -93,6 +101,7 @@ export default function Editor() {
   /** troca de aba e, se a pessoa já desceu, volta pro começo dos controles (logo abaixo da caneca fixa) */
   const goTab = (t: Tab) => {
     setTab(t);
+    if (t === "pedido") setView("caneca");
     requestAnimationFrame(() => {
       const c = controlsRef.current;
       const d = dockRef.current;
@@ -104,11 +113,25 @@ export default function Editor() {
   const tabs = TABS[mode];
   const next = tabs[tabs.findIndex((t) => t.id === tab) + 1];
 
+  /** digitou um texto comprido: diminui a letra pra caber na frente da caneca */
+  const fitTyped = (id: string, patch: Partial<Layer>): Partial<Layer> => {
+    const l = design.layers.find((x) => x.id === id);
+    const w = art.boxes.get(id)?.w;
+    if (l?.type !== "text" || !w || !("text" in patch) || !patch.text || !l.text.trim()) return patch;
+    const limit = Math.max(w, PREVIEW_PX.w * (Math.abs(l.x - 0.5) > 0.08 ? 0.26 : 0.42));
+    const next = (w * longestLine(patch.text)) / longestLine(l.text);
+    return next > limit ? { ...patch, size: (l.size * limit) / next } : patch;
+  };
+
   const api: EditorApi = {
     design,
     selected,
     select,
-    updateLayer: (id, patch, key) => h.set((d) => patchLayer(d, id, patch), key),
+    updateLayer: (id, patch, key) => {
+      // mexeu em algo: é isso que a caneca destaca
+      if (!("hidden" in patch) && !("locked" in patch)) setSelectedId(id);
+      h.set((d) => patchLayer(d, id, fitTyped(id, patch)), key);
+    },
     updateBg: (patch, key) => h.set((d) => ({ ...d, background: { ...d.background, ...patch } }), key),
     add: (l) => {
       h.set((d) => ({ ...d, layers: [...d.layers, l] }));
@@ -299,6 +322,10 @@ export default function Editor() {
     return [...new Set(out)];
   };
 
+  const box = selected && !selected.hidden ? (art.boxes.get(selected.id) ?? null) : null;
+  const kind = selected && { text: "Texto", image: "Foto", shape: "Figurinha" }[selected.type];
+  const resize = (k: number) => selected && api.updateLayer(selected.id, withSize(selected, sizeOf(selected) * k), `size-${selected.id}`);
+
   return (
     <>
       <div className="modes" role="tablist" aria-label="Modo do editor">
@@ -334,9 +361,39 @@ export default function Editor() {
             </div>
           </div>
           <motion.div className="studio__stage" initial={{ rotate: -1.5 }} whileInView={{ rotate: 1 }} transition={{ type: "spring", stiffness: 60 }}>
-            <StudioScene art={art.canvas} version={art.version} mug={mug} onShot={onShot} />
+            <StudioScene
+              art={art.canvas}
+              version={art.version}
+              mug={mug}
+              highlight={box}
+              focusX={box ? Math.min(Math.max(box.cx / PREVIEW_PX.w, 0), 1) : null}
+              onPick={(x, y) => select(pickLayer(design, art.boxes, x * PREVIEW_PX.w, y * PREVIEW_PX.h, 8)?.id ?? null)}
+              onShot={onShot}
+              onAngle={onAngle}
+            />
             <span className="sticker sticker--tilt">ao vivo</span>
-            {mug.type === "magica" && <span className="stage__note">passe o mouse: a estampa aparece</span>}
+            {selected && !selected.hidden ? (
+              <div className="editing">
+                <span className="editing__what">
+                  <small>Mudando · {kind}</small>
+                  <b>{layerLabel(selected)}</b>
+                </span>
+                <button type="button" onClick={() => resize(1 / 1.1)} aria-label="Diminuir">
+                  −
+                </button>
+                <button type="button" onClick={() => resize(1.1)} aria-label="Aumentar">
+                  +
+                </button>
+                <button type="button" onClick={() => api.remove(selected.id)} aria-label="Apagar" title="Apagar">
+                  🗑
+                </button>
+                <button type="button" className="editing__ok" onClick={() => select(null)}>
+                  Pronto
+                </button>
+              </div>
+            ) : (
+              <span className="stage__note">{mug.type === "magica" ? "Com café quente a estampa aparece" : "Toque num item da caneca pra mudar"}</span>
+            )}
           </motion.div>
 
           <div className="printbox">

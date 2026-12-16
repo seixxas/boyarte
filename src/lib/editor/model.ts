@@ -314,14 +314,14 @@ export const TEMPLATES: Template[] = [
     make: () => ({
       background: bg({ kind: "degrade", color: C.pink, color2: "#FF7A2F", angle: 30 }),
       layers: [
-        newShape({ x: 0.35, y: 0.5, size: 0.94, shape: "circulo", color: "#FFC93C" }),
-        newImage({ slot: "f1", x: 0.35, y: 0.5, w: 0.82, shape: "circulo", border: 0.03, borderColor: C.cream }),
-        newShape({ x: 0.53, y: 0.15, size: 0.18, shape: "brilho", color: C.cream }),
-        newShape({ x: 0.85, y: 0.2, size: 0.13, shape: "brilho", color: "#FFC93C" }),
+        newShape({ x: 0.375, y: 0.5, size: 0.8, shape: "circulo", color: "#FFC93C" }),
+        newImage({ slot: "f1", x: 0.375, y: 0.5, w: 0.7, shape: "circulo", border: 0.03, borderColor: C.cream }),
+        newShape({ x: 0.55, y: 0.16, size: 0.16, shape: "brilho", color: C.cream }),
+        newShape({ x: 0.82, y: 0.22, size: 0.16, shape: "brilho", color: "#FFC93C" }),
         newShape({ x: 0.12, y: 0.24, size: 0.16, shape: "coracao", color: C.cream, rotation: -12 }),
         newShape({ x: 0.12, y: 0.76, size: 0.12, shape: "brilho", color: C.cream }),
-        newText({ slot: "t1", text: "Ana", font: "pacifico", size: 0.4, x: 0.68, y: 0.46, color: C.cream, shadowColor: C.cobalt, shadow: 0.05 }),
-        newText({ slot: "t2", text: "2026", font: "display", size: 0.1, x: 0.68, y: 0.83, color: C.cream, strokeColor: C.cobalt, strokeWidth: 0.3 }),
+        newText({ slot: "t1", text: "Ana", font: "pacifico", size: 0.3, x: 0.625, y: 0.47, color: C.cream, shadowColor: C.cobalt, shadow: 0.05 }),
+        newText({ slot: "t2", text: "2026", font: "display", size: 0.1, x: 0.625, y: 0.8, color: C.cream, strokeColor: C.cobalt, strokeWidth: 0.3 }),
       ],
     }),
   },
@@ -371,10 +371,10 @@ export const TEMPLATES: Template[] = [
     make: () => ({
       background: bg({ kind: "estampa", color: "#FFE3EC", pattern: "coracoes", patternColor: "#FFC9DB" }),
       layers: [
-        newShape({ x: 0.365, y: 0.41, size: 0.76, shape: "circulo", color: "#FFC93C" }),
-        newShape({ x: 0.635, y: 0.41, size: 0.76, shape: "circulo", color: C.pink }),
-        newImage({ slot: "f1", x: 0.365, y: 0.41, w: 0.66, shape: "circulo", border: 0.022, borderColor: C.cream }),
-        newImage({ slot: "f2", x: 0.635, y: 0.41, w: 0.66, shape: "circulo", border: 0.022, borderColor: C.cream }),
+        newShape({ x: 0.385, y: 0.41, size: 0.74, shape: "circulo", color: "#FFC93C" }),
+        newShape({ x: 0.615, y: 0.41, size: 0.74, shape: "circulo", color: C.pink }),
+        newImage({ slot: "f1", x: 0.385, y: 0.41, w: 0.64, shape: "circulo", border: 0.022, borderColor: C.cream }),
+        newImage({ slot: "f2", x: 0.615, y: 0.41, w: 0.64, shape: "circulo", border: 0.022, borderColor: C.cream }),
         newShape({ x: 0.5, y: 0.41, size: 0.3, shape: "coracao", color: C.pink, strokeColor: C.cream, strokeWidth: 0.09 }),
         newText({ slot: "t1", text: "Ana + Léo", font: "pacifico", size: 0.15, y: 0.9, color: C.cobalt }),
         newShape({ x: 0.12, y: 0.42, size: 0.28, shape: "coracao", color: C.pink, rotation: -14 }),
@@ -405,6 +405,18 @@ export const TEMPLATES: Template[] = [
   },
 ];
 
+/** letras da linha mais comprida */
+export const longestLine = (t: string) => Math.max(...t.split("\n").map((l) => l.trim().length));
+
+/** textos de exemplo dos modelos: não são "o que a pessoa escreveu" */
+const SAMPLES = new Set(TEMPLATES.flatMap((t) => t.make().layers.map((l) => (l.type === "text" ? l.text : ""))));
+
+/** texto maior que o do modelo encolhe pra não passar por cima do resto */
+function fitText(l: TextLayer, text: string): TextLayer {
+  const k = Math.min(1, longestLine(l.text) / (longestLine(text) || 1), l.text.split("\n").length / text.split("\n").length);
+  return { ...l, text, size: l.size * k };
+}
+
 /** troca de modelo levando junto o que a pessoa já escreveu e as fotos que já subiu */
 export function applyTemplate(t: Template, current: Design): Design {
   const next = t.make();
@@ -413,7 +425,7 @@ export function applyTemplate(t: Template, current: Design): Design {
   let photoIdx = 0;
   next.layers = next.layers.map((l) => {
     const old = l.slot ? bySlot.get(l.slot) : undefined;
-    if (l.type === "text" && old?.type === "text") return { ...l, text: old.text };
+    if (l.type === "text" && old?.type === "text" && !SAMPLES.has(old.text)) return fitText(l, old.text);
     if (l.type === "image") {
       const src = old?.type === "image" && old.src ? old : photos[photoIdx];
       if (src) {

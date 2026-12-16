@@ -63,9 +63,14 @@ type MugProps = {
   wrap?: number;
   /** altura da arte em fração da altura da caneca */
   printHeight?: number;
+  /** contorno pulsando por cima da arte (item em edição no estúdio) */
+  highlight?: THREE.Texture;
+  /** clique na arte, em fração da largura / altura */
+  onPick?: (x: number, y: number) => void;
 };
 
-export function MugModel({ body, handle, inside, texture, magic, revealed, wrap, printHeight = 0.86 }: MugProps) {
+export function MugModel({ body, handle, inside, texture, magic, revealed, wrap, printHeight = 0.86, highlight, onPick }: MugProps) {
+  const glow = useRef<THREE.MeshBasicMaterial>(null);
   const cover = useRef<THREE.MeshPhysicalMaterial>(null);
 
   const geo = useMemo(() => {
@@ -86,6 +91,7 @@ export function MugModel({ body, handle, inside, texture, magic, revealed, wrap,
   }, [wrap, printHeight]);
 
   useFrame((state, dt) => {
+    if (glow.current) glow.current.opacity = 0.7 + Math.sin(state.clock.elapsedTime * 5) * 0.3;
     if (!magic || !cover.current) return;
     const t = state.clock.elapsedTime;
     const auto = Math.sin(t * 0.9) > 0.35 ? 0 : 1;
@@ -113,12 +119,28 @@ export function MugModel({ body, handle, inside, texture, magic, revealed, wrap,
       <mesh geometry={geo.innerDisc} position={[0, -H / 2 + 0.06, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <meshPhysicalMaterial color={inside} {...ceramic} />
       </mesh>
-      <mesh geometry={geo.print}>
+      <mesh
+        geometry={geo.print}
+        onClick={
+          onPick &&
+          ((e) => {
+            // arrastou pra girar: não é clique
+            if (e.delta > 6 || !e.uv) return;
+            e.stopPropagation();
+            onPick(e.uv.x, 1 - e.uv.y);
+          })
+        }
+      >
         <meshPhysicalMaterial map={texture} transparent {...ceramic} depthWrite={false} polygonOffset polygonOffsetFactor={-1} />
       </mesh>
       {magic && (
-        <mesh geometry={geo.cover}>
+        <mesh name="cover" geometry={geo.cover}>
           <meshPhysicalMaterial ref={cover} color={body} transparent opacity={1} {...ceramic} depthWrite={false} />
+        </mesh>
+      )}
+      {highlight && (
+        <mesh name="highlight" geometry={geo.print} scale={[1.012, 1, 1.012]} renderOrder={3}>
+          <meshBasicMaterial ref={glow} map={highlight} transparent depthWrite={false} toneMapped={false} />
         </mesh>
       )}
       <mesh geometry={geo.handle} position={[R - 0.04, 0.02, 0]} rotation={[0, 0, -Math.PI * 0.575]} castShadow>
