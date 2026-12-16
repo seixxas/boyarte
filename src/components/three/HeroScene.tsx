@@ -26,11 +26,12 @@ function Stage({ index, revealed, spin, lite }: { lite: boolean; index: number; 
     }
     const g = squash.current;
     if (!g) return;
+    // no celular a área 3D é baixa: pulo menor pra caneca não ser cortada em cima
     spin.kick(16);
     const tl = gsap.timeline();
     tl.to(g.scale, { x: 1.25, y: 0.72, z: 1.25, duration: 0.14, ease: "power2.in" })
-      .to(g.position, { y: 0.7, duration: 0.28, ease: "power2.out" }, ">")
-      .to(g.scale, { x: 0.85, y: 1.2, z: 0.85, duration: 0.2 }, "<")
+      .to(g.position, { y: lite ? 0.24 : 0.7, duration: 0.28, ease: "power2.out" }, ">")
+      .to(g.scale, { x: 0.85, y: lite ? 1.1 : 1.2, z: 0.85, duration: 0.2 }, "<")
       .call(() => setShown(index))
       .to(g.position, { y: 0, duration: 0.3, ease: "power2.in" })
       .to(g.scale, { x: 1.18, y: 0.82, z: 1.18, duration: 0.1 })
@@ -38,7 +39,7 @@ function Stage({ index, revealed, spin, lite }: { lite: boolean; index: number; 
     return () => {
       tl.kill();
     };
-  }, [index, spin]);
+  }, [index, spin, lite]);
 
   useFrame((_, dt) => {
     if (turn.current) turn.current.rotation.y = spin.step(dt);

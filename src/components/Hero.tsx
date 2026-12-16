@@ -2,7 +2,7 @@
 
 import { AnimatePresence, motion, useMotionValue, useSpring, useTransform } from "motion/react";
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { DESIGNS } from "@/lib/designs";
 import { SITE, whatsappLink } from "@/lib/site";
 import { useInView, useNear } from "./three/useInView";
@@ -22,6 +22,7 @@ export default function Hero() {
   const [cycle, setCycle] = useState(0);
   const { ref, inView } = useInView<HTMLElement>();
   const ready = useNear(ref);
+  const list = useRef<HTMLDivElement>(null);
   const still = paused || !inView; // fora da tela não troca de caneca
   const design = DESIGNS[index];
 
@@ -58,6 +59,13 @@ export default function Hero() {
   const wordY = useTransform(sy, (v) => v * -10);
   const doodleX = useTransform(sx, (v) => v * 26);
   const doodleY = useTransform(sy, (v) => v * 18);
+
+  // no celular a lista rola: mantém o modelo atual à vista
+  useEffect(() => {
+    const el = list.current;
+    const item = el?.children[index + 1] as HTMLElement | undefined;
+    if (el && item) el.scrollTo({ left: item.offsetLeft - (el.clientWidth - item.offsetWidth) / 2, behavior: "smooth" });
+  }, [index]);
 
   return (
     <section
@@ -154,7 +162,7 @@ export default function Hero() {
         </span>
       </div>
 
-      <div className="select" role="tablist" aria-label="Modelos de caneca">
+      <div ref={list} className="select" role="tablist" aria-label="Modelos de caneca">
         <button className="select__arrow" onClick={() => go(-1)} aria-label="Anterior">
           ◀
         </button>

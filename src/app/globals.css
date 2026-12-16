@@ -2791,3 +2791,247 @@ button {
     scroll-behavior: smooth;
   }
 }
+
+/* ---------- ajustes finos de celular e tablet ---------- */
+/* a faixa é inclinada: cobre o canto da seção de cima e da de baixo */
+.marquee {
+  margin-block: calc(-1 * max(14px, 1.4vw));
+}
+.dock__view button {
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+}
+
+@media (max-width: 900px) {
+  /* topo em sequência: nada fica por cima de nada, seja qual for a altura */
+  .hero {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    padding-bottom: 44px;
+  }
+  .hero__word {
+    position: relative;
+    top: 0;
+    margin-top: 6px;
+    font-size: 16vw;
+  }
+  .hero__stage {
+    position: relative;
+    top: 0;
+    left: 0;
+    align-self: center;
+    width: min(640px, 100%);
+    height: clamp(330px, 100vw, 460px);
+    transform: none;
+  }
+  .hero__orbit {
+    left: 4%;
+    width: 92%;
+  }
+  .hero__side {
+    position: relative;
+    inset: auto;
+    order: 1;
+    align-self: flex-end;
+    margin: 22px clamp(18px, 4vw, 48px) -36px 0;
+  }
+  .hero__info {
+    position: relative;
+    inset: auto;
+    order: 2;
+    margin: 0 clamp(18px, 4vw, 48px);
+  }
+  .hero__info .eyebrow {
+    margin: 10px 110px 14px 0;
+    font-size: 12px;
+    letter-spacing: 0.1em;
+  }
+  /* segura a altura: a página não pula quando a caneca troca */
+  .hero__blurb {
+    min-height: 4.35em;
+  }
+  .select {
+    position: relative;
+    inset: auto;
+    order: 3;
+    align-self: center;
+    margin-top: 26px;
+    transform: none;
+  }
+  /* as setas ficam paradas e só os modelos rolam */
+  .select__arrow {
+    position: sticky;
+    z-index: 1;
+    left: 0;
+    box-shadow: 0 0 0 8px var(--ink);
+  }
+  .select__arrow:last-child {
+    left: auto;
+    right: 0;
+  }
+  .doodle--smiley {
+    top: calc(96px + 15vw);
+  }
+  .doodle--sparkle {
+    top: calc(170px + 15vw);
+  }
+  .doodle--sparkle2 {
+    top: calc(330px + 15vw);
+    right: 7%;
+  }
+
+  /* a fonte dos títulos tem espaço largo demais pra tela pequena */
+  .section-title,
+  .hero__title,
+  .step h3,
+  .specs dt,
+  .btn,
+  .card figcaption {
+    word-spacing: -0.28em;
+  }
+
+  .gallery__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .gallery__head,
+  .how__head {
+    margin-bottom: 36px;
+  }
+  .studio__head {
+    margin-bottom: 32px;
+  }
+
+  .step {
+    min-height: 0;
+    padding: 26px 24px 28px;
+  }
+  .step__n {
+    position: static;
+    margin-bottom: 14px;
+    font-size: 54px;
+  }
+  .specs {
+    margin-top: 44px;
+    column-gap: 16px;
+  }
+  .turn--front {
+    padding: 8px 12px;
+  }
+
+  .end__big {
+    font-size: 21vw;
+  }
+  .end__spark {
+    width: 40px;
+    left: auto;
+    right: 9%;
+    top: 34px;
+  }
+  .end__insta {
+    padding: 8px 0;
+    margin-top: 16px;
+  }
+}
+
+@media (max-width: 700px) {
+  /* rostinho embaixo do Instagram, sem cobrir o botão */
+  .end__cta {
+    padding: 84px 18px 44px;
+  }
+  .end__smile {
+    position: static;
+    display: block;
+    width: 72px;
+    margin: 20px auto 0;
+  }
+  .end__cta .btn--lg {
+    max-width: 100%;
+    padding: 20px 26px;
+    font-size: clamp(14px, 4.4vw, 18px);
+  }
+  .end__bar {
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+  }
+  .card {
+    padding: 8px 8px 12px;
+    border-radius: 20px;
+    box-shadow: 4px 6px 0 var(--ink);
+  }
+  .card figcaption {
+    font-size: 13px;
+  }
+  .card .chip {
+    font-size: 11px;
+    letter-spacing: 0.04em;
+  }
+}
+
+@media (max-width: 400px) {
+  .nav {
+    gap: 10px;
+  }
+  .nav .btn--sm {
+    padding: 10px 13px;
+    font-size: 11px;
+  }
+  .mtabs button {
+    padding: 9px 5px;
+    font-size: 12.5px;
+  }
+}
+@media (max-width: 350px) {
+  .nav__logo span {
+    display: none;
+  }
+  .mtabs {
+    gap: 3px;
+  }
+  .mtabs button {
+    padding: 9px 3px;
+    font-size: 11.5px;
+  }
+}
+
+/* celular deitado: a caneca fixa tomaria a tela toda */
+@media (max-width: 900px) and (max-height: 480px) {
+  .studio__left {
+    position: static;
+  }
+}
+
+/* a faixa inclinada passa uns px da tela: sem isso a página balança de lado
+   (clip nos dois: com hidden no body a caneca do editor deixa de ficar fixa) */
+html,
+body {
+  overflow-x: clip;
+}
+@media (max-width: 900px) {
+  .hero__hint,
+  .specs dt,
+  .printbox .tools button {
+    white-space: nowrap;
+  }
+  .dock__view button {
+    padding-block: 10px;
+  }
+  .end__bar a {
+    padding: 8px 0;
+    margin: -8px 0;
+  }
+}
+@media (max-width: 400px) {
+  .specs dt {
+    font-size: 25px;
+  }
+  .hero__ctas {
+    gap: 8px;
+  }
+  .hero__ctas .btn {
+    flex: 1;
+    padding-inline: 10px;
+  }
+}
