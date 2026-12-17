@@ -1,62 +1,75 @@
 "use client";
 
 import { Outlines } from "@react-three/drei";
-import { useFrame } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
-import { isLite } from "@/lib/device";
-import { loadPrintFonts, PRINT_H, PRINT_W, readFonts, type Fonts } from "@/lib/designs";
+import { loadPrintFonts, PRINT_H, PRINT_W, readFonts, type MugDesign } from "@/lib/designs";
 
 const R = 0.5;
 const H = 1.1;
 const WALL = 0.045;
 const INK = "#0B0B2B";
 
-let fontsReady = false;
+/** tamanho da arte na caneca do topo; no celular ela aparece pequena e metade já basta */
+const artScale = (lite: boolean) => (lite ? 0.625 : 1);
 
-/** Gera uma CanvasTexture e redesenha quando `deps` mudam (e quando as fontes carregam). */
-export function usePrintTexture(
-  draw: (ctx: CanvasRenderingContext2D, w: number, h: number, f: Fonts) => void,
-  deps: unknown[],
-) {
-  const canvas = useMemo(() => {
-    const c = document.createElement("canvas");
-    c.width = PRINT_W;
-    c.height = PRINT_H;
-    return c;
-  }, []);
-  const texture = useMemo(() => {
-    const t = new THREE.CanvasTexture(canvas);
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = isLite() ? 4 : 8;
-    return t;
-  }, [canvas]);
+/**
+ * Artes prontas na placa de vídeo. Desenhar e enviar uma arte trava a tela por um instante,
+ * então cada uma é feita uma vez só, com folga, antes de a caneca precisar dela.
+ */
+export function useDesignTextures(designs: MugDesign[], lite: boolean) {
+  const { gl, scene, camera } = useThree();
+  const kit = useMemo(() => {
+    const made = new Map<number, THREE.CanvasTexture>();
+    const paint = (i: number) => {
+      let t = made.get(i);
+      if (!t) {
+        const c = document.createElement("canvas");
+        c.width = PRINT_W * artScale(lite);
+        c.height = PRINT_H * artScale(lite);
+        t = new THREE.CanvasTexture(c);
+        t.colorSpace = THREE.SRGBColorSpace;
+        t.anisotropy = lite ? 2 : 8;
+        if (lite) {
+          t.generateMipmaps = false;
+          t.minFilter = THREE.LinearFilter;
+        }
+        made.set(i, t);
+      }
+      const c = t.image as HTMLCanvasElement;
+      const ctx = c.getContext("2d")!;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, c.width, c.height);
+      ctx.scale(artScale(lite), artScale(lite));
+      designs[i].draw(ctx, PRINT_W, PRINT_H, readFonts());
+      t.needsUpdate = true;
+      gl.initTexture(t);
+      return t;
+    };
+    return { made, paint, get: (i: number) => made.get(i) ?? paint(i) };
+  }, [designs, lite, gl]);
 
   useEffect(() => {
     let alive = true;
-    const paint = () => {
-      if (!alive) return;
-      const ctx = canvas.getContext("2d")!;
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      draw(ctx, canvas.width, canvas.height, readFonts());
-      // three.js exige mutar a textura pra subir o canvas novo pra GPU
-      // eslint-disable-next-line react-hooks/immutability
-      texture.needsUpdate = true;
-    };
-    paint();
-    if (!fontsReady)
-      loadPrintFonts().then(() => {
-        fontsReady = true;
-        paint();
-      });
+    const rest = () => new Promise((r) => setTimeout(r, 120));
+    (async () => {
+      await loadPrintFonts();
+      for (let i = 0; i < designs.length; i++) {
+        if (!alive) return;
+        kit.paint(i);
+        await rest();
+      }
+      // a tampa da caneca mágica usa outro programa na placa: compila já, e não no meio do pulo
+      if (alive) await gl.compileAsync(scene, camera);
+    })();
     return () => {
       alive = false;
+      kit.made.forEach((t) => t.dispose());
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, deps);
+  }, [kit, designs, gl, scene, camera]);
 
-  useEffect(() => () => texture.dispose(), [texture]);
-  return texture;
+  return kit;
 }
 
 type MugProps = {
@@ -84,20 +97,21 @@ export function MugModel({ body, handle, inside, texture, magic, revealed, wrap,
 
   const geo = useMemo(() => {
     const printH = H * printHeight;
+    const seg = lite ? 64 : 128;
     // a alça fica em +x (θ = π/2); a arte centraliza do lado oposto (θ = 3π/2)
     const arc = wrap ? Math.PI * 2 * wrap : Math.PI * 2;
     const start = wrap ? Math.PI * 1.5 - arc / 2 : Math.PI;
     return {
-      outer: new THREE.CylinderGeometry(R, R * 0.95, H, 96, 1, true),
-      inner: new THREE.CylinderGeometry(R - WALL, R * 0.95 - WALL, H * 0.98, 96, 1, true),
-      print: new THREE.CylinderGeometry(R + 0.004, R * 0.95 + 0.004 + (R * 0.05 * 0.07), printH, 128, 1, true, start, arc),
-      cover: new THREE.CylinderGeometry(R + 0.007, R * 0.95 + 0.007 + (R * 0.05 * 0.07), printH + 0.01, 128, 1, true),
-      rim: new THREE.TorusGeometry(R - WALL / 2, WALL / 2, 16, 96),
+      outer: new THREE.CylinderGeometry(R, R * 0.95, H, seg, 1, true),
+      inner: new THREE.CylinderGeometry(R - WALL, R * 0.95 - WALL, H * 0.98, seg, 1, true),
+      print: new THREE.CylinderGeometry(R + 0.004, R * 0.95 + 0.004 + (R * 0.05 * 0.07), printH, seg, 1, true, start, arc),
+      cover: new THREE.CylinderGeometry(R + 0.007, R * 0.95 + 0.007 + (R * 0.05 * 0.07), printH + 0.01, seg, 1, true),
+      rim: new THREE.TorusGeometry(R - WALL / 2, WALL / 2, lite ? 8 : 16, seg),
       disc: new THREE.CircleGeometry(R * 0.95, 64),
       innerDisc: new THREE.CircleGeometry(R * 0.95 - WALL, 64),
-      handle: new THREE.TorusGeometry(0.27, 0.065, 24, 64, Math.PI * 1.15),
+      handle: new THREE.TorusGeometry(0.27, 0.065, lite ? 12 : 24, lite ? 32 : 64, Math.PI * 1.15),
     };
-  }, [wrap, printHeight]);
+  }, [wrap, printHeight, lite]);
 
   useFrame((state, dt) => {
     if (glow.current && !lite) glow.current.opacity = 0.7 + Math.sin(state.clock.elapsedTime * 5) * 0.3;
@@ -110,9 +124,9 @@ export function MugModel({ body, handle, inside, texture, magic, revealed, wrap,
     cover.current.opacity = THREE.MathUtils.damp(cover.current.opacity, target, 3, dt);
   });
 
-  // o verniz (clearcoat) calcula a luz duas vezes por pixel: no celular, um brilho simples resolve
-  const Glaze = (lite ? "meshStandardMaterial" : "meshPhysicalMaterial") as "meshPhysicalMaterial";
-  const ceramic = lite ? { roughness: 0.22 } : { roughness: 0.28, clearcoat: 1, clearcoatRoughness: 0.15 };
+  // verniz e reflexo do ambiente pesam em cada pixel: no celular, um brilho simples resolve
+  const Glaze = (lite ? "meshPhongMaterial" : "meshPhysicalMaterial") as "meshPhysicalMaterial";
+  const ceramic = lite ? ({ shininess: 70, specular: "#4a4a4a" } as object) : { roughness: 0.28, clearcoat: 1, clearcoatRoughness: 0.15 };
 
   return (
     <group>
@@ -146,11 +160,10 @@ export function MugModel({ body, handle, inside, texture, magic, revealed, wrap,
       >
         <Glaze map={texture} transparent {...ceramic} depthWrite={false} polygonOffset polygonOffsetFactor={-1} />
       </mesh>
-      {magic && (
-        <mesh name="cover" geometry={geo.cover}>
-          <Glaze ref={cover} color={body} transparent opacity={1} {...ceramic} depthWrite={false} />
-        </mesh>
-      )}
+      {/* sempre montada: assim já chega compilada quando a mágica aparece */}
+      <mesh name="cover" geometry={geo.cover} visible={!!magic}>
+        <Glaze ref={cover} color={body} transparent opacity={1} {...ceramic} depthWrite={false} />
+      </mesh>
       {highlight && (
         <mesh name="highlight" geometry={geo.print} scale={[1.012, 1, 1.012]} renderOrder={3}>
           <meshBasicMaterial ref={glow} map={highlight} transparent depthWrite={false} toneMapped={false} />
@@ -209,13 +222,18 @@ export function useSpin(base = 0.45, start = 0) {
       bind,
       step(dt: number) {
         if (!dragging.current) {
-          rot.current += vel.current * dt;
+          rot.current += vel.current * Math.min(dt, 0.05); // quadro atrasado não vira tranco
           vel.current = THREE.MathUtils.damp(vel.current, base, 1.6, dt);
         }
         return rot.current;
       },
+      /** giro do pulo: perto de `v`, acertado pra arte estar de frente (rotação 0) quando a caneca assenta */
       kick(v: number) {
-        vel.current += v;
+        const t = 1.2;
+        const reach = (1 - Math.exp(-1.6 * t)) / 1.6;
+        const end = rot.current + base * t + (vel.current - base + v) * reach;
+        const front = Math.round((end + 0.7) / (Math.PI * 2)) * Math.PI * 2 - 0.7; // um pouco antes: ela segue girando devagar
+        vel.current += v + (front - end) / reach;
       },
     }),
     [bind, base],

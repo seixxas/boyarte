@@ -7,16 +7,20 @@ import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { isLite } from "@/lib/device";
 import { DESIGNS } from "@/lib/designs";
-import { MugModel, usePrintTexture, useSpin } from "./Mug";
+import { MugModel, useDesignTextures, useSpin } from "./Mug";
 import { FrameWatch, SoftShadow, useDpr } from "./quality";
 import { useInView } from "./useInView";
+
+// quadro atrasado: a animação espera em vez de pular um pedaço
+gsap.ticker.lagSmoothing(80, 16);
 
 function Stage({ index, revealed, spin, lite }: { lite: boolean; index: number; revealed: boolean; spin: ReturnType<typeof useSpin>["api"] }) {
   const squash = useRef<THREE.Group>(null);
   const turn = useRef<THREE.Group>(null);
   const [shown, setShown] = useState(index);
   const design = DESIGNS[shown];
-  const texture = usePrintTexture(design.draw, [shown]);
+  const art = useDesignTextures(DESIGNS, lite);
+  const texture = art.get(shown);
   const first = useRef(true);
 
   useEffect(() => {
@@ -26,8 +30,9 @@ function Stage({ index, revealed, spin, lite }: { lite: boolean; index: number; 
     }
     const g = squash.current;
     if (!g) return;
+    art.get(index); // se ainda não deu tempo de preparar, faz antes de sair do chão
     // no celular a área 3D é baixa: pulo menor pra caneca não ser cortada em cima
-    spin.kick(16);
+    spin.kick(lite ? 9 : 16);
     const tl = gsap.timeline();
     tl.to(g.scale, { x: 1.25, y: 0.72, z: 1.25, duration: 0.14, ease: "power2.in" })
       .to(g.position, { y: lite ? 0.24 : 0.7, duration: 0.28, ease: "power2.out" }, ">")
@@ -39,7 +44,7 @@ function Stage({ index, revealed, spin, lite }: { lite: boolean; index: number; 
     return () => {
       tl.kill();
     };
-  }, [index, spin, lite]);
+  }, [index, spin, lite, art]);
 
   useFrame((_, dt) => {
     if (turn.current) turn.current.rotation.y = spin.step(dt);
@@ -72,14 +77,16 @@ export default function HeroScene({ index }: { index: number }) {
     >
       <Canvas flat frameloop={inView ? "always" : "never"} camera={{ position: [0, 0.55, 3.6], fov: 34 }} dpr={dpr} gl={{ alpha: true, antialias: true }}>
         <FrameWatch onSlow={drop} />
-        <ambientLight intensity={1.7} />
-        <directionalLight position={[3, 4, 3]} intensity={1.2} />
+        <ambientLight intensity={lite ? 2.5 : 1.7} />
+        <directionalLight position={[3, 4, 3]} intensity={lite ? 1.5 : 1.2} />
         <directionalLight position={[-4, 1, -2]} intensity={1.2} color="#FC3B7F" />
-        <Environment resolution={lite ? 64 : 256}>
-          <Lightformer form="rect" intensity={1.8} position={[0, 3, 3]} scale={[6, 2, 1]} />
-          <Lightformer form="rect" intensity={1} color="#FC3B7F" position={[-4, 0, 1]} rotation-y={Math.PI / 2} scale={[4, 4, 1]} />
-          <Lightformer form="ring" intensity={2} color="#FEF1CF" position={[3, 1, 2]} scale={2} />
-        </Environment>
+        {!lite && (
+          <Environment resolution={256}>
+            <Lightformer form="rect" intensity={1.8} position={[0, 3, 3]} scale={[6, 2, 1]} />
+            <Lightformer form="rect" intensity={1} color="#FC3B7F" position={[-4, 0, 1]} rotation-y={Math.PI / 2} scale={[4, 4, 1]} />
+            <Lightformer form="ring" intensity={2} color="#FEF1CF" position={[3, 1, 2]} scale={2} />
+          </Environment>
+        )}
         <Float speed={2.2} rotationIntensity={0.25} floatIntensity={0.6} floatingRange={[-0.06, 0.06]}>
           <group position={[0, 0.05, 0]}>
             <Stage index={index} revealed={revealed} spin={spin.api} lite={lite} />

@@ -7,12 +7,12 @@ import { isLite } from "@/lib/device";
 
 /** nitidez do 3D: começa no teto do aparelho e cai se ele não der conta */
 export function useDpr() {
-  const [dpr, setDpr] = useState(() => Math.min(window.devicePixelRatio || 1, isLite() ? 1.75 : 2));
+  const [dpr, setDpr] = useState(() => Math.min(window.devicePixelRatio || 1, isLite() ? 1.5 : 2));
   const drop = useCallback(() => setDpr((d) => Math.max(1, d * 0.75)), []);
   return { dpr, drop };
 }
 
-/** mede os quadros e chama `onSlow` quando a média fica abaixo de 35 por segundo */
+/** mede os quadros e chama `onSlow` quando a média fica abaixo de 42 por segundo */
 export function FrameWatch({ onSlow }: { onSlow: () => void }) {
   const s = useRef({ n: -15, t: 0 }); // os primeiros quadros são de carregamento, não contam
   useFrame((_, dt) => {
@@ -21,7 +21,7 @@ export function FrameWatch({ onSlow }: { onSlow: () => void }) {
     if (++m.n <= 0) return;
     m.t += dt;
     if (m.n < 24) return;
-    if (m.t / m.n > 1 / 35) onSlow();
+    if (m.t / m.n > 1 / 42) onSlow();
     m.n = 0;
     m.t = 0;
   });

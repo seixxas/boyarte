@@ -158,12 +158,15 @@ function StudioMug({
     onShot?.(() => {
       const g = turn.current;
       if (!g) return null;
-      const keep = { rot: g.rotation.y, pos: camera.position.clone(), quat: camera.quaternion.clone() };
+      const keep = { cover: false, rot: g.rotation.y, pos: camera.position.clone(), quat: camera.quaternion.clone() };
       const mark = g.getObjectByName("highlight");
       const cover = g.getObjectByName("cover") as THREE.Mesh | undefined;
       g.rotation.y = REST;
       if (mark) mark.visible = false;
-      if (cover) cover.visible = false;
+      if (cover) {
+        keep.cover = cover.visible;
+        cover.visible = false;
+      }
       camera.position.copy(SHOT_CAMERA);
       camera.lookAt(0, 0, 0);
       // foto sempre nítida, mesmo se a tela estiver em qualidade menor
@@ -176,7 +179,7 @@ function StudioMug({
       out.getContext("2d")!.drawImage(gl.domElement, 0, 0);
       g.rotation.y = keep.rot;
       if (mark) mark.visible = true;
-      if (cover) cover.visible = true;
+      if (cover) cover.visible = keep.cover;
       camera.position.copy(keep.pos);
       camera.quaternion.copy(keep.quat);
       gl.setPixelRatio(ratio);
@@ -305,12 +308,14 @@ export default function StudioScene({
           gl={{ alpha: true, antialias: true }}
         >
           <FrameWatch onSlow={drop} />
-          <ambientLight intensity={2.4} />
+          <ambientLight intensity={lite ? 2.7 : 2.4} />
           <directionalLight position={[2.5, 4, 4]} intensity={1.1} />
-          <Environment resolution={lite ? 64 : 256}>
-            <Lightformer form="rect" intensity={1.6} position={[0, 4, 2]} scale={[6, 1.5, 1]} />
-            <Lightformer form="rect" intensity={1.4} position={[-4, 1, 1]} scale={[0.6, 4, 1]} />
-          </Environment>
+          {!lite && (
+            <Environment resolution={256}>
+              <Lightformer form="rect" intensity={1.6} position={[0, 4, 2]} scale={[6, 1.5, 1]} />
+              <Lightformer form="rect" intensity={1.4} position={[-4, 1, 1]} scale={[0.6, 4, 1]} />
+            </Environment>
+          )}
           {art && (
             <StudioMug
               art={art}
