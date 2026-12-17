@@ -148,7 +148,7 @@ function LayerRow({ l, api, index, total }: { l: Layer; api: EditorApi; index: n
     <li className="lrow" data-active={api.selected?.id === l.id || undefined} data-hidden={l.hidden || undefined}>
       <button type="button" className="lrow__main" onClick={() => api.select(l.id)}>
         <i>{icon}</i>
-        <span style={l.type === "text" ? { color: l.color } : undefined}>{layerLabel(l)}</span>
+        <span>{layerLabel(l)}</span>
       </button>
       <button type="button" title={l.hidden ? "Mostrar" : "Esconder"} onClick={() => api.updateLayer(l.id, { hidden: !l.hidden })}>
         {l.hidden ? "◌" : "◉"}

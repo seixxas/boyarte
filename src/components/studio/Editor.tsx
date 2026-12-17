@@ -2,7 +2,7 @@
 
 import { motion } from "motion/react";
 import dynamic from "next/dynamic";
-import { useCallback, useDeferredValue, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
   layerLabel,
   longestLine,
@@ -64,8 +64,6 @@ export default function Editor() {
     return { ...d, layers: d.layers.map((l, i) => ({ ...l, id: `inicio-${i}` })) };
   });
   const design = h.state;
-  // digitando rápido num celular lento, a arte pula etapas em vez de travar o teclado
-  const drawn = useDeferredValue(design);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>("simples");
   const [tab, setTab] = useState<Tab>("modelo");
@@ -427,12 +425,12 @@ export default function Editor() {
               </div>
             </div>
             <PrintCanvas
-              design={drawn}
+              design={design}
               boxes={art.boxes}
               selectedId={selectedId}
               onSelect={select}
               onLayer={(id, patch, key) => api.updateLayer(id, patch, key)}
-              onRender={(canvas, boxes) => setArt((a) => ({ canvas, boxes, of: drawn, version: a.version + 1 }))}
+              onRender={(canvas, boxes) => setArt((a) => ({ canvas, boxes, of: design, version: a.version + 1 }))}
               onEditText={editText}
               onKey={onKey}
               guides={guides}

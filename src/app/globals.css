@@ -3035,3 +3035,18 @@ body {
     padding-inline: 10px;
   }
 }
+
+/* o modo escuro forçado do navegador (Samsung, Chrome) só deixa as cores em paz se o site diz que aceita os dois */
+:root {
+  color-scheme: light dark;
+}
+/* cor fixa nos controles: no modo escuro o padrão do navegador viraria texto branco em fundo claro */
+:where(button, input, select, textarea) {
+  color: var(--ink);
+}
+:where(input, textarea)::placeholder {
+  color: #757575;
+}
+:where(input, select, textarea) {
+  background-color: #fff;
+}

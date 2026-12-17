@@ -10,6 +10,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: "#0032A8",
+  // avisa que o site cuida das próprias cores: sem isso o modo escuro do navegador repinta tudo
+  colorScheme: "light dark",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

@@ -94,11 +94,6 @@ export default function PrintCanvas({
       onSelect(null);
       return;
     }
-    // no toque, o primeiro toque só seleciona (pra não travar a rolagem da página)
-    if (e.pointerType !== "mouse" && hit.id !== selectedId) {
-      onSelect(hit.id);
-      return;
-    }
     onSelect(hit.id);
     const b = boxes.get(hit.id)!;
     drag.current = { mode: "move", id: hit.id, sx: p.x, sy: p.y, start: hit, cx: b.cx, cy: b.cy };

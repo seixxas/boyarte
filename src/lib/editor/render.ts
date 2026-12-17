@@ -22,6 +22,17 @@ function fontString(l: TextLayer, px: number) {
   return `${l.italic ? "italic " : ""}${l.bold ? "700 " : "400 "}${px}px ${fontFamily(l.font)}`;
 }
 
+/** cada fonte é pedida uma vez só: se o aparelho não consegue carregar, a arte segue com a fonte reserva */
+const asked = new Map<string, Promise<unknown>>();
+const loadFont = (f: string) => {
+  let p = asked.get(f);
+  if (!p) {
+    p = Promise.race([document.fonts.load(f).catch(() => null), new Promise((r) => setTimeout(r, 8000))]);
+    asked.set(f, p);
+  }
+  return p;
+};
+
 /** carrega as fontes usadas; resolve `true` se alguma acabou de chegar (precisa redesenhar) */
 export async function ensureFonts(layers: Layer[]) {
   if (!document.fonts) return false;
@@ -29,8 +40,9 @@ export async function ensureFonts(layers: Layer[]) {
   for (const l of layers) if (l.type === "text") wanted.add(fontString(l, 64));
   const missing = [...wanted].filter((f) => !document.fonts.check(f));
   if (!missing.length) return false;
-  await Promise.all(missing.map((f) => document.fonts.load(f).catch(() => null)));
-  return true;
+  await Promise.all(missing.map(loadFont));
+  // só vale redesenhar se alguma chegou mesmo; senão vira um laço sem fim que trava o editor
+  return missing.some((f) => document.fonts.check(f));
 }
 
 /* ---------- imagens ---------- */
